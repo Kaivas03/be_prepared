@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "be_prepared",
+    "slug": "be_prepared",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/back-pack.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/back-pack.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/back-pack.png",
+        "backgroundColor": "#ffffff"
+      },
+      "edgeToEdgeEnabled": true,
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/back-pack.png"
+    }
+  }
+}
