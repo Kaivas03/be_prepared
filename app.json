@@ -25,6 +25,9 @@
     },
     "web": {
       "favicon": "./assets/back-pack.png"
-    }
+    },
+    "plugins": [
+      "expo-sqlite"
+    ]
   }
 }
