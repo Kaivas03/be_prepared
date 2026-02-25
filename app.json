@@ -21,13 +21,20 @@
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.kaivas03.be_prepared"
     },
     "web": {
       "favicon": "./assets/back-pack.png"
     },
     "plugins": [
-      "expo-sqlite"
-    ]
+      "expo-sqlite",
+      "expo-router"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "3d5fb70b-5afe-4938-8e63-255540e05cca"
+      }
+    }
   }
 }
