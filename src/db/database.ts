@@ -5,8 +5,14 @@ export async function initializeDatabase(db: SQLiteDatabase) {
   await db.execAsync(`PRAGMA foreign_keys = ON;`);
   await db.execAsync(`PRAGMA journal_mode = WAL;`);
 
-  // 1. Słownik produktów
-  await db.execAsync(`
+  const result = await db.getFirstAsync<{ user_version: number }>(
+    `PRAGMA user_version;`,
+  );
+  let currentVersion = result?.user_version ?? 0;
+
+  if (currentVersion < 1) {
+    // 1. Słownik produktów
+    await db.execAsync(`
     CREATE TABLE IF NOT EXISTS products (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL UNIQUE,
@@ -15,8 +21,8 @@ export async function initializeDatabase(db: SQLiteDatabase) {
     );
   `);
 
-  // 2. Fizyczne zapasy (połączone z produktami)
-  await db.execAsync(`
+    // 2. Fizyczne zapasy (połączone z produktami)
+    await db.execAsync(`
     CREATE TABLE IF NOT EXISTS resources (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       id_product INTEGER NOT NULL,
@@ -29,16 +35,16 @@ export async function initializeDatabase(db: SQLiteDatabase) {
     );
   `);
 
-  // 3. Checklisty
-  await db.execAsync(`
+    // 3. Checklisty
+    await db.execAsync(`
     CREATE TABLE IF NOT EXISTS checklists (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL
     );
   `);
 
-  // 4. Elementy na checklistach
-  await db.execAsync(`
+    // 4. Elementy na checklistach
+    await db.execAsync(`
     CREATE TABLE IF NOT EXISTS checklist_items (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       id_checklist INTEGER NOT NULL,
@@ -49,4 +55,14 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       FOREIGN KEY (id_product) REFERENCES products (id) 
     );
   `);
+
+    await db.execAsync(`PRAGMA user_version = 1;`);
+    currentVersion = 1;
+  }
+
+  if (currentVersion < 2) {
+    await db.execAsync(`ALTER TABLE resources ADD COLUMN remind_text TEXT;`);
+    await db.execAsync(`PRAGMA user_version = 2;`);
+    currentVersion = 2;
+  }
 }

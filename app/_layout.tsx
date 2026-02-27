@@ -17,8 +17,8 @@ export default function RootLayout() {
         <Stack.Screen
           name="products"
           options={{
-            presentation: "modal", // Kluczowe: to robi z ekranu modal
-            headerTitle: "Dodaj nowy element",
+            presentation: "modal",
+            headerTitle: "Zasoby",
             headerShown: true,
             headerTitleAlign: "center",
           }}

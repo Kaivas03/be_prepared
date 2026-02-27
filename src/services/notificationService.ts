@@ -4,7 +4,6 @@ import * as Notifications from "expo-notifications";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
-    shouldShowAlert: true,
     shouldPlaySound: false,
     shouldSetBadge: false,
     shouldShowBanner: true,
@@ -46,8 +45,7 @@ export const scheduleExpiryNotification = async (
   // Ustawiamy powiadomienie np. na godzinę 9:00 rano w dniu wygaśnięcia
   // (Możesz też odjąć np. 3 dni od daty: new Date(date.getTime() - 3 * 24 * 60 * 60 * 1000))
 
-  const trigger = new Date(date);
-  trigger.setHours(9, 0, 0);
+  const trigger = date;
 
   await Notifications.scheduleNotificationAsync({
     content: {
@@ -60,4 +58,9 @@ export const scheduleExpiryNotification = async (
       date: trigger,
     },
   });
+
+  // const all = await Notifications.getAllScheduledNotificationsAsync();
+  // all.forEach((n) => {
+  //   console.log(n);
+  // });
 };

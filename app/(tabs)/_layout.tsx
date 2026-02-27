@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { AntDesign, Ionicons } from "@expo/vector-icons";
 import { Tabs, useRouter } from "expo-router";
 import { TouchableOpacity } from "react-native";
 
@@ -19,7 +19,7 @@ export default function TabsLayout() {
             onPress={() => router.push("/products")}
             style={{ marginRight: 15 }}
           >
-            <Ionicons name="add-circle" size={32} color="#2B6CB0" />
+            <AntDesign name="database" size={24} color="#2B6CB0" />
           </TouchableOpacity>
         ),
       }}
