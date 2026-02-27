@@ -1,5 +1,5 @@
 import { useSQLiteContext } from "expo-sqlite";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   Button,
   FlatList,
@@ -21,55 +21,55 @@ export default function ChecklistsScreen() {
   const [isAddingList, setIsAddingList] = useState(false);
   const [newListName, setNewListName] = useState("");
 
-  const fetchChecklists = async () => {
-    const result = await db.getAllAsync("SELECT * FROM checklists");
-    setChecklists(result);
-  };
+  // const fetchChecklists = async () => {
+  //   const result = await db.getAllAsync("SELECT * FROM checklists");
+  //   setChecklists(result);
+  // };
 
-  useEffect(() => {
-    fetchChecklists();
-  }, []);
+  // useEffect(() => {
+  //   fetchChecklists();
+  // }, []);
 
-  // Funkcja pobierająca szczegóły wybranej listy z wyliczeniem postępu
-  const openChecklist = async (checklist: any) => {
-    setSelectedChecklist(checklist);
-    const query = `
-      SELECT 
-        p.name, 
-        ci.target_quantity, 
-        COALESCE((SELECT SUM(quantity) FROM inventory WHERE product_id = p.id), 0) as current_quantity
-      FROM checklist_items ci
-      JOIN products p ON ci.product_id = p.id
-      WHERE ci.checklist_id = ?
-    `;
-    const items = await db.getAllAsync(query, [checklist.id]);
-    setChecklistItems(items);
-  };
+  // // Funkcja pobierająca szczegóły wybranej listy z wyliczeniem postępu
+  // const openChecklist = async (checklist: any) => {
+  //   setSelectedChecklist(checklist);
+  //   const query = `
+  //     SELECT
+  //       p.name,
+  //       ci.target_quantity,
+  //       COALESCE((SELECT SUM(quantity) FROM inventory WHERE product_id = p.id), 0) as current_quantity
+  //     FROM checklist_items ci
+  //     JOIN products p ON ci.product_id = p.id
+  //     WHERE ci.checklist_id = ?
+  //   `;
+  //   const items = await db.getAllAsync(query, [checklist.id]);
+  //   setChecklistItems(items);
+  // };
 
-  const handleCreateList = async () => {
-    if (!newListName) return;
-    await db.runAsync("INSERT INTO checklists (name) VALUES (?)", [
-      newListName,
-    ]);
-    setNewListName("");
-    setIsAddingList(false);
-    fetchChecklists();
-  };
+  // const handleCreateList = async () => {
+  //   if (!newListName) return;
+  //   await db.runAsync("INSERT INTO checklists (name) VALUES (?)", [
+  //     newListName,
+  //   ]);
+  //   setNewListName("");
+  //   setIsAddingList(false);
+  //   fetchChecklists();
+  // };
 
-  // Dodanie przykładowych danych do checklisty (ukryte pod przyciskiem dla Ciebie do testów)
-  const addSampleDataToCurrentList = async () => {
-    if (!selectedChecklist) return;
-    // Przypisujemy Fasolę (id:1) i Wodę (id:2) do tej checklisty
-    await db.runAsync(
-      "INSERT OR IGNORE INTO checklist_items (checklist_id, product_id, target_quantity) VALUES (?, ?, ?)",
-      [selectedChecklist.id, 1, 15],
-    );
-    await db.runAsync(
-      "INSERT OR IGNORE INTO checklist_items (checklist_id, product_id, target_quantity) VALUES (?, ?, ?)",
-      [selectedChecklist.id, 2, 6],
-    );
-    openChecklist(selectedChecklist); // Odśwież
-  };
+  // // Dodanie przykładowych danych do checklisty (ukryte pod przyciskiem dla Ciebie do testów)
+  // const addSampleDataToCurrentList = async () => {
+  //   if (!selectedChecklist) return;
+  //   // Przypisujemy Fasolę (id:1) i Wodę (id:2) do tej checklisty
+  //   await db.runAsync(
+  //     "INSERT OR IGNORE INTO checklist_items (checklist_id, product_id, target_quantity) VALUES (?, ?, ?)",
+  //     [selectedChecklist.id, 1, 15],
+  //   );
+  //   await db.runAsync(
+  //     "INSERT OR IGNORE INTO checklist_items (checklist_id, product_id, target_quantity) VALUES (?, ?, ?)",
+  //     [selectedChecklist.id, 2, 6],
+  //   );
+  //   openChecklist(selectedChecklist); // Odśwież
+  // };
 
   return (
     <View style={styles.container}>
@@ -80,7 +80,7 @@ export default function ChecklistsScreen() {
         renderItem={({ item }) => (
           <TouchableOpacity
             style={styles.card}
-            onPress={() => openChecklist(item)}
+            // onPress={() => openChecklist(item)}
           >
             <Text style={styles.cardTitle}>{item.name}</Text>
             <Text style={styles.cardSubtitle}>
@@ -117,7 +117,7 @@ export default function ChecklistsScreen() {
                 color="red"
                 onPress={() => setIsAddingList(false)}
               />
-              <Button title="Utwórz" onPress={handleCreateList} />
+              {/* <Button title="Utwórz" onPress={handleCreateList} /> */}
             </View>
           </View>
         </View>
@@ -130,7 +130,7 @@ export default function ChecklistsScreen() {
 
           <Button
             title="Dodaj testowe wymagania"
-            onPress={addSampleDataToCurrentList}
+            // onPress={addSampleDataToCurrentList}
           />
 
           <FlatList

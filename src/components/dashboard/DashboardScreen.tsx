@@ -6,24 +6,24 @@ export default function DashboardScreen() {
   const db = useSQLiteContext();
   const [expiringItems, setExpiringItems] = useState<any[]>([]);
 
-  const fetchDashboardData = async () => {
-    // Pobieramy 5 produktów z najkrótszą datą ważności (które nie są puste)
-    const query = `
-      SELECT p.name, i.quantity, i.expiry_date 
-      FROM inventory i
-      JOIN products p ON i.product_id = p.id
-      WHERE i.expiry_date IS NOT NULL
-      ORDER BY i.expiry_date ASC
-      LIMIT 5
-    `;
-    const result = await db.getAllAsync(query);
-    setExpiringItems(result);
-  };
+  // const fetchDashboardData = async () => {
+  //   // Pobieramy 5 produktów z najkrótszą datą ważności (które nie są puste)
+  //   const query = `
+  //     SELECT p.name, i.quantity, i.expiry_date
+  //     FROM inventory i
+  //     JOIN products p ON i.product_id = p.id
+  //     WHERE i.expiry_date IS NOT NULL
+  //     ORDER BY i.expiry_date ASC
+  //     LIMIT 5
+  //   `;
+  //   const result = await db.getAllAsync(query);
+  //   setExpiringItems(result);
+  // };
 
-  // Ładujemy dane przy starcie komponentu
-  React.useEffect(() => {
-    fetchDashboardData();
-  }, []);
+  // // Ładujemy dane przy starcie komponentu
+  // React.useEffect(() => {
+  //   fetchDashboardData();
+  // }, []);
 
   return (
     <View style={styles.container}>

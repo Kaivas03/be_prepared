@@ -10,21 +10,22 @@ export async function initializeDatabase(db: SQLiteDatabase) {
     CREATE TABLE IF NOT EXISTS products (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL UNIQUE,
-      category TEXT NOT NULL
+      size REAL,
+      unit TEXT 
     );
   `);
 
   // 2. Fizyczne zapasy (połączone z produktami)
   await db.execAsync(`
-    CREATE TABLE IF NOT EXISTS inventory (
+    CREATE TABLE IF NOT EXISTS resources (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      product_id INTEGER NOT NULL,
-      quantity INTEGER DEFAULT 1,
-      expiry_date TEXT,
-      custom_reminder_date TEXT,
-      custom_reminder_text TEXT,
-      notification_id TEXT, -- ID systemowego powiadomienia, by móc je usunąć
-      FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE CASCADE
+      id_product INTEGER NOT NULL,
+      placement TEXT NOT NULL,
+      ammount INTEGER NOT NULL,
+      expiration TEXT NOT NULL,
+      remind TEXT,
+      comment TEXT,  
+      FOREIGN KEY (id_product) REFERENCES products (id)
     );
   `);
 
@@ -40,53 +41,12 @@ export async function initializeDatabase(db: SQLiteDatabase) {
   await db.execAsync(`
     CREATE TABLE IF NOT EXISTS checklist_items (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      checklist_id INTEGER NOT NULL,
-      product_id INTEGER NOT NULL,
-      target_quantity INTEGER NOT NULL,
-      FOREIGN KEY (checklist_id) REFERENCES checklists (id) ON DELETE CASCADE,
-      FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE CASCADE
+      id_checklist INTEGER NOT NULL,
+      id_product INTEGER NOT NULL,
+      placement TEXT NOT NULL,
+      ammount INTEGER NOT NULL,
+      FOREIGN KEY (id_checklist) REFERENCES checklists (id),
+      FOREIGN KEY (id_product) REFERENCES products (id) 
     );
   `);
-
-  // Seedowanie danych (tylko do testów)
-  const firstProduct = await db.getFirstAsync<{ count: number }>(
-    "SELECT COUNT(*) as count FROM products",
-  );
-  if (firstProduct && firstProduct.count === 0) {
-    // Dodajemy słownik
-    await db.execAsync(`
-      INSERT INTO products (name, category) VALUES 
-      ('Fasola w puszce', 'Żywność'),
-      ('Woda 5L', 'Woda'),
-      ('Paracetamol', 'Leki'),
-      ('Powerbank', 'Sprzęt');
-    `);
-
-    // Dodajemy fizyczne zapasy z powiązaniem do ID produktów
-    await db.execAsync(`
-      INSERT INTO inventory (product_id, quantity, expiry_date, custom_reminder_date, custom_reminder_text) VALUES 
-      (1, 10, '2028-05-12', NULL, NULL),
-      (2, 4, '2025-08-01', NULL, NULL),
-      (4, 1, NULL, '2024-06-01', 'Naładuj baterię do pełna');
-    `);
-    console.log("Struktura bazy przebudowana i zasilana danymi!");
-  }
-}
-
-// Typy
-export interface Product {
-  id: number;
-  name: string;
-  category: string;
-}
-export interface InventoryItem {
-  id: number;
-  product_id: number;
-  quantity: number;
-  expiry_date: string | null;
-  custom_reminder_date: string | null;
-  custom_reminder_text: string | null;
-  // Pola wyciągane JOINem z tabeli products:
-  name?: string;
-  category?: string;
 }

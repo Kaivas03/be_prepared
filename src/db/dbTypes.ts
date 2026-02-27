@@ -1,0 +1,75 @@
+// Typy użytkowe
+export type Product = {
+  id: number;
+  name: string;
+  size?: number;
+  unit?: string;
+};
+
+export const placementMap = {
+  WAREHOUSE: "Zapasy",
+  MEDKIT: "Apteczka",
+  BACKPACK: "Plecak",
+} as const;
+
+export type Placement = keyof typeof placementMap;
+
+export const placement = Object.entries(placementMap).map(([id, name]) => ({
+  id,
+  name,
+}));
+
+export type Resource = {
+  id: number;
+  product: Product;
+  placement: Placement;
+  ammount: number;
+  expiration: string;
+  remind?: string;
+  comment?: string;
+};
+
+export type ChecklistProduct = {
+  id: number;
+  id_checklist: number;
+  id_product: number;
+  placement: Placement;
+  ammount: number;
+};
+
+export type Checklist = {
+  id: number;
+  name: string;
+  products: ChecklistProduct[];
+};
+
+// Typy bazy danych
+export type DB_Product = {
+  id: number;
+  name: string;
+  size: number | null;
+  unit: string | null;
+};
+
+export type DB_Resource = {
+  id: number;
+  id_product: number;
+  placement: Placement;
+  ammount: number;
+  expiration: string;
+  remind: string | null;
+  comment: string | null;
+};
+
+export type DB_ChecklistProduct = {
+  id: number;
+  id_checklist: number;
+  id_product: number;
+  placement: Placement;
+  ammount: number;
+};
+
+export type DB_Checklist = {
+  id: number;
+  name: string;
+};
