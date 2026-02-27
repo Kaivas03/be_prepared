@@ -1,4 +1,5 @@
 import { Button, Modal, StyleSheet, Text, TextInput, View } from "react-native";
+import { validateNumericInput } from "../../constants/utils";
 import { Product } from "../../db/dbTypes";
 
 type Props = {
@@ -24,9 +25,14 @@ export default function AddModal({ create, setCreate, handleAdd }: Props) {
             <TextInput
               style={styles.input}
               placeholder="Wielkość"
-              keyboardType="number-pad"
+              keyboardType="decimal-pad"
               value={create.size?.toString()}
-              onChangeText={(e) => setCreate({ ...create, size: parseInt(e) })}
+              onChangeText={(e) =>
+                setCreate({
+                  ...create,
+                  size: validateNumericInput(e, true).value,
+                })
+              }
             />
             <TextInput
               style={styles.input}

@@ -3,7 +3,6 @@ import { useSQLiteContext } from "expo-sqlite";
 import { useEffect, useState } from "react";
 import {
   Alert,
-  Button,
   FlatList,
   Pressable,
   StyleSheet,
@@ -18,11 +17,6 @@ import {
   fetchProducts,
   updateProduct,
 } from "../../db/productService";
-import {
-  requestNotificationPermissions,
-  scheduleExpiryNotification,
-  sendImmediateNotification,
-} from "../../services/notificationService";
 import AddModal from "./AddModal";
 import DeleteModal from "./DeleteModal";
 import EditModal from "./EditModal";
@@ -35,29 +29,18 @@ export default function ProductsModal() {
   const db = useSQLiteContext();
 
   useEffect(() => {
-    // Prosimy o uprawnienia zaraz po wejściu na pulpit
-    requestNotificationPermissions();
     fetchProducts(db, (p) => setProducts(p));
   }, []);
 
-  const handleTestSchedule = () => {
-    // Planujemy powiadomienie na za 10 sekund od teraz
-    const futureDate = new Date(Date.now() + 10000);
-    scheduleExpiryNotification("Fasola w puszce", futureDate);
-    Alert.alert("Zaplanowano!", "Powiadomienie pojawi się za 10 sekund.");
-  };
-
   const handleAdd = async (obj: Omit<Product, "id">) => {
-    const id = await addProduct(db, obj);
-    if (id) {
+    const ok = await addProduct(db, obj);
+    if (ok) {
       setCreate(null);
       fetchProducts(db, (p) => setProducts(p));
     } else {
-      Alert.alert(
-        "Nie można dodać", // Tytuł
-        `Nazwa już istnieje`, // Treść
-        [{ text: "Rozumiem", style: "cancel" }], // Przyciski
-      );
+      Alert.alert("Nie można dodać", `Nazwa już istnieje`, [
+        { text: "Rozumiem", style: "cancel" },
+      ]);
     }
   };
 
@@ -67,11 +50,9 @@ export default function ProductsModal() {
       setEdit(null);
       fetchProducts(db, (p) => setProducts(p));
     } else {
-      Alert.alert(
-        "Nie można edytować", // Tytuł
-        `Nazwa już istnieje`, // Treść
-        [{ text: "Rozumiem", style: "cancel" }], // Przyciski
-      );
+      Alert.alert("Nie można edytować", `Nazwa już istnieje`, [
+        { text: "Rozumiem", style: "cancel" },
+      ]);
     }
   };
 
@@ -83,49 +64,23 @@ export default function ProductsModal() {
     } else {
       setDeleteOpen(null);
       Alert.alert(
-        "Nie można usunąć", // Tytuł
-        `Zasób jest obecnie przypisany do Twoich zapasów lub checklisty. Usuń go najpierw stamtąd.`, // Treść
-        [{ text: "Rozumiem", style: "cancel" }], // Przyciski
+        "Nie można usunąć",
+        `Zasób jest obecnie przypisany do Twoich zapasów lub checklisty. Usuń go najpierw stamtąd.`,
+        [{ text: "Rozumiem", style: "cancel" }],
       );
     }
   };
 
   return (
     <View style={styles.detailsContainer}>
-      <View
-        style={{
-          flex: 1,
-          justifyContent: "center",
-          alignItems: "center",
-          gap: 20,
-        }}
-      >
-        <Button
-          title="Wyślij powiadomienie teraz"
-          onPress={sendImmediateNotification}
-        />
-
-        <Button
-          title="Zaplanuj przypomnienie (10s)"
-          color="orange"
-          onPress={handleTestSchedule}
-        />
-      </View>
-
       <FlatList
         data={products}
         keyExtractor={(item, index) => index.toString()}
         style={{ marginTop: 20 }}
         renderItem={({ item }) => {
-          // const isFulfilled = item.current_quantity >= item.target_quantity;
           return (
             <Pressable style={styles.itemRow} onPress={() => setEdit(item)}>
-              <Text
-                style={[
-                  styles.itemName,
-                  // isFulfilled && styles.itemFulfilled
-                ]}
-              >
+              <Text style={[styles.itemName]}>
                 {item.name} {item.size ?? ""}
                 {item.unit ?? ""}
               </Text>

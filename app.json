@@ -4,11 +4,11 @@
     "slug": "be_prepared",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/back-pack.png",
+    "icon": "./assets/backpack-v3.png",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "splash": {
-      "image": "./assets/back-pack.png",
+      "image": "./assets/backpack-v3.png",
       "resizeMode": "contain",
       "backgroundColor": "#ffffff"
     },
@@ -17,7 +17,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/back-pack.png",
+        "foregroundImage": "./assets/backpack-v3.png",
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
@@ -25,11 +25,12 @@
       "package": "com.kaivas03.be_prepared"
     },
     "web": {
-      "favicon": "./assets/back-pack.png"
+      "favicon": "./assets/backpack-v3.png"
     },
     "plugins": [
       "expo-sqlite",
-      "expo-router"
+      "expo-router",
+      "@react-native-community/datetimepicker"
     ],
     "extra": {
       "eas": {

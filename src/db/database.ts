@@ -65,4 +65,6 @@ export async function initializeDatabase(db: SQLiteDatabase) {
     await db.execAsync(`PRAGMA user_version = 2;`);
     currentVersion = 2;
   }
+
+  // console.log(`Wersja bazy ${currentVersion}`);
 }

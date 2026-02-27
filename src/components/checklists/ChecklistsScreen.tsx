@@ -89,11 +89,13 @@ export default function ChecklistsScreen() {
           </TouchableOpacity>
         )}
         ListEmptyComponent={
-          <Text style={styles.emptyText}>Brak checklist. Utwórz pierwszą!</Text>
+          // <Text style={styles.emptyText}>Brak checklist. Utwórz pierwszą!</Text>
+          <Text style={styles.emptyText}>W trakcie tworzenia</Text>
         }
       />
 
       <TouchableOpacity
+        disabled
         style={styles.fab}
         onPress={() => setIsAddingList(true)}
       >

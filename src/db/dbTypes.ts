@@ -9,7 +9,7 @@ export type Product = {
 export const placementMap = {
   WAREHOUSE: "Zapasy",
   MEDKIT: "Apteczka",
-  BACKPACK: "Plecak",
+  BACKPACK: "Plecak Ewakuacyjny",
 } as const;
 
 export type Placement = keyof typeof placementMap;
@@ -26,6 +26,7 @@ export type Resource = {
   ammount: number;
   expiration: string;
   remind?: string;
+  remind_text?: string;
   comment?: string;
 };
 
@@ -58,6 +59,7 @@ export type DB_Resource = {
   ammount: number;
   expiration: string;
   remind: string | null;
+  remind_text: string | null;
   comment: string | null;
 };
 

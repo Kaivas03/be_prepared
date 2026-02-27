@@ -1,12 +1,19 @@
-// app/_layout.tsx
 import { Stack } from "expo-router";
 import { SQLiteProvider } from "expo-sqlite";
+import { useEffect } from "react";
 import { initializeDatabase } from "../src/db/database";
+import { requestNotificationPermissions } from "../src/services/notificationService";
 
 export default function RootLayout() {
+  useEffect(() => {
+    // Prosimy o uprawnienia zaraz po wejściu na pulpit
+    requestNotificationPermissions();
+  }, []);
+
   return (
     <SQLiteProvider databaseName="prepper.db" onInit={initializeDatabase}>
       <Stack
+        initialRouteName="(tabs)"
         screenOptions={{
           headerShown: false,
         }}
