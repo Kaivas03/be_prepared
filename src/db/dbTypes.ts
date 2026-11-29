@@ -6,6 +6,8 @@ export type Product = {
   unit?: string;
 };
 
+export type ProductWithUsage = Product & { resource_count: number };
+
 export const placementMap = {
   WAREHOUSE: "Zapasy",
   MEDKIT: "Apteczka",

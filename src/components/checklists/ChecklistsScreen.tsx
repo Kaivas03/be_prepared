@@ -13,7 +13,11 @@ import {
   View,
 } from "react-native";
 import { makeStyles, radius, spacing, useTheme } from "../../constants/theme";
-import { Checklist, ChecklistWithProgress, placementMap } from "../../db/dbTypes";
+import {
+  Checklist,
+  ChecklistWithProgress,
+  placementMap,
+} from "../../db/dbTypes";
 import {
   addChecklist,
   deleteChecklist,
@@ -167,7 +171,12 @@ export default function ChecklistsScreen() {
         renderItem={renderCard}
         contentContainerStyle={styles.list}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
         }
         ListEmptyComponent={
           <EmptyState
@@ -247,7 +256,11 @@ const useStyles = makeStyles((colors) =>
       shadowRadius: 3,
       elevation: 3,
     },
-    cardHeader: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
+    cardHeader: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: spacing.sm,
+    },
     cardTitle: { fontSize: 18, fontWeight: "700", color: colors.text },
     cardPlacement: {
       fontSize: 12,

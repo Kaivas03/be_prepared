@@ -1,5 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import {
+  Stack,
+  useFocusEffect,
+  useLocalSearchParams,
+  useRouter,
+} from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import React, { useCallback, useMemo, useState } from "react";
 import {
@@ -14,6 +19,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { makeStyles, radius, spacing, useTheme } from "../../constants/theme";
+import { formatQuantity } from "../../constants/utils";
 import {
   Checklist,
   ChecklistItemWithStock,
@@ -32,7 +38,6 @@ import { addResource } from "../../db/resourceService";
 import AppButton from "../reusable/AppButton";
 import EmptyState from "../reusable/EmptyState";
 import ProgressBar from "../reusable/ProgressBar";
-import { formatQuantity } from "../inventory/ResourceCard";
 import ResourceModal from "../inventory/ResourceModal";
 import ChecklistItemModal from "./ChecklistItemModal";
 
@@ -93,7 +98,9 @@ export default function ChecklistDetailsScreen() {
   // Brakujące na górze, spełnione niżej; w grupie kolejność z zapytania (nazwa)
   const sorted = useMemo(
     () =>
-      [...items].sort((a, b) => Number(isFulfilled(a)) - Number(isFulfilled(b))),
+      [...items].sort(
+        (a, b) => Number(isFulfilled(a)) - Number(isFulfilled(b)),
+      ),
     [items],
   );
   const fulfilledCount = items.filter(isFulfilled).length;
@@ -102,7 +109,12 @@ export default function ChecklistDetailsScreen() {
     if (!checklist) return;
     try {
       if (itemModal) {
-        await updateItemInChecklist(db, itemModal.id, checklist.placement, ammount);
+        await updateItemInChecklist(
+          db,
+          itemModal.id,
+          checklist.placement,
+          ammount,
+        );
       } else {
         await addItemToChecklist(
           db,
@@ -169,7 +181,11 @@ export default function ChecklistDetailsScreen() {
             {item.product.name}
           </Text>
           {done ? (
-            <Ionicons name="checkmark-circle" size={22} color={colors.success} />
+            <Ionicons
+              name="checkmark-circle"
+              size={22}
+              color={colors.success}
+            />
           ) : (
             <Text style={[styles.missing, { color: colors.warning }]}>
               Brakuje: {missing}
@@ -178,7 +194,7 @@ export default function ChecklistDetailsScreen() {
         </View>
         <Text style={styles.itemMeta}>
           Masz {item.current_stock} / Cel{" "}
-          {formatQuantity({ ammount: item.ammount, product: item.product })}
+          {formatQuantity(item.ammount, item.product)}
         </Text>
         <ProgressBar
           value={progress}
@@ -192,7 +208,11 @@ export default function ChecklistDetailsScreen() {
             onPress={() => setRestock({ product: item.product, missing })}
             accessibilityRole="button"
           >
-            <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
+            <Ionicons
+              name="add-circle-outline"
+              size={18}
+              color={colors.primary}
+            />
             <Text style={styles.restockText}>Dodaj do zapasów</Text>
           </TouchableOpacity>
         )}
@@ -209,7 +229,12 @@ export default function ChecklistDetailsScreen() {
         renderItem={renderItem}
         contentContainerStyle={styles.list}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
         }
         ListHeaderComponent={
           checklist ? (
@@ -218,7 +243,8 @@ export default function ChecklistDetailsScreen() {
                 <Text style={styles.description}>{checklist.description}</Text>
               ) : null}
               <Text style={styles.summaryMeta}>
-                Stan liczony z ważnych zapasów: {placementMap[checklist.placement]}
+                Stan liczony z ważnych zapasów:{" "}
+                {placementMap[checklist.placement]}
               </Text>
               {items.length > 0 && (
                 <>

@@ -3,15 +3,8 @@ import {
   cancelResourceNotifications,
   scheduleResourceNotifications,
 } from "../services/notificationService";
-import {
-  DB_Product,
-  DB_Resource,
-  InventoryStats,
-  Placement,
-  placementMap,
-  Resource,
-} from "./dbTypes";
-import { dbResToRes } from "./dbUtils";
+import { InventoryStats, Placement, placementMap, Resource } from "./dbTypes";
+import { DB_ResourceRow, dbResToRes } from "./dbUtils";
 
 const RESOURCE_COLUMNS = `r.id AS resource_id,
         r.id_product,
@@ -31,7 +24,7 @@ export const fetchResources = async (
   onFetch: (r: Resource[]) => void,
   placement: Placement,
 ) => {
-  const result = await db.getAllAsync<DB_Resource & DB_Product>(
+  const result = await db.getAllAsync<DB_ResourceRow>(
     `SELECT ${RESOURCE_COLUMNS}
     FROM resources r
     JOIN products p ON r.id_product = p.id
@@ -55,7 +48,7 @@ export const fetchExpiringResources = async (
   days: number,
   limit?: number,
 ): Promise<Resource[]> => {
-  const result = await db.getAllAsync<DB_Resource & DB_Product>(
+  const result = await db.getAllAsync<DB_ResourceRow>(
     `SELECT ${RESOURCE_COLUMNS}
     FROM resources r
     JOIN products p ON r.id_product = p.id
@@ -113,7 +106,6 @@ export const fetchInventoryStats = async (
   };
 };
 
-// DODANE: Dodawanie zasobu
 export const addResource = async (
   db: SQLiteDatabase,
   r: Omit<Resource, "id">,
@@ -143,7 +135,7 @@ export const addResource = async (
   return newId;
 };
 
-// DODANE: Edycja zasobu
+/** Edycja zapasu – powiadomienia planowane od nowa (daty mogły się zmienić). */
 export const updateResource = async (
   db: SQLiteDatabase,
   r: Resource,
@@ -193,7 +185,6 @@ export const updateResourceAmount = async (
   return res.changes > 0;
 };
 
-// DODANE: Usuwanie zasobu
 export const deleteResource = async (
   db: SQLiteDatabase,
   id: number,

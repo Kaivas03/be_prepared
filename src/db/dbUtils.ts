@@ -1,4 +1,4 @@
-import { DB_Product, Product, Resource } from "./dbTypes";
+import { DB_Product, DB_Resource, Product, Resource } from "./dbTypes";
 
 export const dbProdToProd = (dbProduct: DB_Product): Product => ({
   ...dbProduct,
@@ -6,18 +6,26 @@ export const dbProdToProd = (dbProduct: DB_Product): Product => ({
   unit: dbProduct.unit ?? undefined,
 });
 
-export const dbResToRes = (dbResource: any): Resource => ({
-  id: dbResource.resource_id, // Tu musi być ID z tabeli resources!
-  placement: dbResource.placement,
-  ammount: dbResource.ammount,
-  expiration: dbResource.expiration,
-  remind: dbResource.remind,
-  remind_text: dbResource.remind_text,
-  comment: dbResource.comment,
+/**
+ * Wiersz zapytania `resources JOIN products` (kolumny `RESOURCE_COLUMNS`
+ * w `resourceService.ts`) – id zapasu i produktu mają aliasy, bo obie tabele
+ * mają kolumnę `id`.
+ */
+export type DB_ResourceRow = Omit<DB_Resource, "id"> &
+  Omit<DB_Product, "id"> & { resource_id: number; product_id: number };
+
+export const dbResToRes = (row: DB_ResourceRow): Resource => ({
+  id: row.resource_id,
+  placement: row.placement,
+  ammount: row.ammount,
+  expiration: row.expiration,
+  remind: row.remind ?? undefined,
+  remind_text: row.remind_text ?? undefined,
+  comment: row.comment ?? undefined,
   product: {
-    id: dbResource.product_id, // ID słownikowe
-    name: dbResource.name,
-    size: dbResource.size,
-    unit: dbResource.unit,
+    id: row.product_id,
+    name: row.name,
+    size: row.size ?? undefined,
+    unit: row.unit ?? undefined,
   },
 });

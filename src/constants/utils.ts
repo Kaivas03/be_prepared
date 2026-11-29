@@ -1,4 +1,6 @@
 import moment from "moment";
+import type { Product } from "../db/dbTypes";
+import type { ThemeColors } from "./theme";
 
 type dateFormats =
   | "DD.MM.YYYY"
@@ -22,14 +24,14 @@ export const parseDate = (
   date: Date | string,
   format: dateFormats = "DD.MM.YYYY",
 ): string => {
-  return date ? moment(new Date(date)).format(format) : "";
+  return date ? moment(date).format(format) : "";
 };
 
 export const parseTimeStamp = (
   timeStamp: Date | string,
   format: dateFormats = "DD.MM.YYYY HH:mm",
 ): string => {
-  return timeStamp ? moment(new Date(timeStamp)).format(format) : "";
+  return timeStamp ? moment(timeStamp).format(format) : "";
 };
 
 export const validateNumericInput = (
@@ -98,4 +100,25 @@ export const formatDaysLeft = (days: number): string => {
   const abs = Math.abs(days);
   const label = `${abs} ${pluralPl(abs, "dzień", "dni", "dni")}`;
   return days > 0 ? `za ${label}` : `${label} po terminie`;
+};
+
+/** Próg „traci ważność wkrótce” (dni) – Pulpit, karty zapasów. */
+export const EXPIRING_SOON_DAYS = 30;
+
+/** Kolor terminu: po terminie – danger, wkrótce – warning, dalej – textMuted. */
+export const expirationColor = (days: number, colors: ThemeColors): string => {
+  if (days < 0) return colors.danger;
+  if (days <= EXPIRING_SOON_DAYS) return colors.warning;
+  return colors.textMuted;
+};
+
+/** „3 × 500 g”, „3 l” (bez wielkości) albo „3 szt.” (bez jednostki). */
+export const formatQuantity = (
+  ammount: number,
+  product: Pick<Product, "size" | "unit">,
+): string => {
+  const unit = product.unit?.trim();
+  if (!unit) return `${ammount} szt.`;
+  if (!product.size) return `${ammount} ${unit}`;
+  return `${ammount} × ${String(product.size).replace(".", ",")} ${unit}`;
 };

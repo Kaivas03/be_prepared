@@ -86,6 +86,4 @@ export async function initializeDatabase(db: SQLiteDatabase) {
     });
     currentVersion = 3;
   }
-
-  // console.log(`Wersja bazy ${currentVersion}`);
 }

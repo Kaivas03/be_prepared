@@ -79,7 +79,14 @@ export default function ResourceModal({
         setAddRemind(false);
       }
     }
-  }, [visible, resource, isEditMode, placement, initialProduct, initialAmmount]);
+  }, [
+    visible,
+    resource,
+    isEditMode,
+    placement,
+    initialProduct,
+    initialAmmount,
+  ]);
 
   // Włączenie przypomnienia: prosimy o uprawnienia dopiero tutaj
   const handleToggleRemind = async (value: boolean) => {
@@ -178,7 +185,11 @@ export default function ResourceModal({
         onPress={close}
         style={styles.wideButton}
       />
-      <AppButton title="Zapisz" onPress={handleSave} style={styles.wideButton} />
+      <AppButton
+        title="Zapisz"
+        onPress={handleSave}
+        style={styles.wideButton}
+      />
     </>
   );
 
@@ -223,7 +234,11 @@ export default function ResourceModal({
         onChange={(e) =>
           setFormData({ ...formData, expiration: formatDateToSave(e) })
         }
-        value={formData.expiration ? new Date(formData.expiration) : new Date()}
+        value={
+          formData.expiration
+            ? moment(formData.expiration).toDate()
+            : new Date()
+        }
         label="Data ważności"
       />
 
@@ -256,7 +271,9 @@ export default function ResourceModal({
                 remind: formatDateToSave(e, true),
               })
             }
-            value={formData.remind ? new Date(formData.remind) : new Date()}
+            value={
+              formData.remind ? moment(formData.remind).toDate() : new Date()
+            }
             label="Kiedy przypomnieć?"
           />
           <FormField

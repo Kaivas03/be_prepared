@@ -1,38 +1,22 @@
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
-import { Pressable, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import {
-  makeStyles,
-  radius,
-  spacing,
-  ThemeColors,
-  useTheme,
-} from "../../constants/theme";
+  Pressable,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { makeStyles, radius, spacing, useTheme } from "../../constants/theme";
 import {
   daysUntil,
+  expirationColor,
   formatDaysLeft,
+  formatQuantity,
   parseDate,
   pluralPl,
 } from "../../constants/utils";
 import { Resource } from "../../db/dbTypes";
-
-/** „3 × 500 g”, „3 l” (bez wielkości) albo „3 szt.” (bez jednostki). */
-export const formatQuantity = ({
-  ammount,
-  product,
-}: Pick<Resource, "ammount" | "product">): string => {
-  const unit = product.unit?.trim();
-  if (!unit) return `${ammount} szt.`;
-  if (!product.size) return `${ammount} ${unit}`;
-  return `${ammount} × ${String(product.size).replace(".", ",")} ${unit}`;
-};
-
-/** Kolor terminu: po terminie – danger, ≤ 30 dni – warning, dalej – textMuted. */
-const expirationColor = (days: number, colors: ThemeColors): string => {
-  if (days < 0) return colors.danger;
-  if (days <= 30) return colors.warning;
-  return colors.textMuted;
-};
 
 function ExpirationText({
   expiration,
@@ -89,7 +73,9 @@ export function ResourceCard({ item, onPress, onConsume }: CardProps) {
       <View style={styles.cardBody}>
         <View style={styles.cardHeader}>
           <Text style={styles.itemName}>{item.product.name}</Text>
-          <Text style={styles.itemQuantity}>{formatQuantity(item)}</Text>
+          <Text style={styles.itemQuantity}>
+            {formatQuantity(item.ammount, item.product)}
+          </Text>
         </View>
         <ExpirationText expiration={item.expiration} prefix="Ważne do:" />
       </View>
@@ -138,10 +124,13 @@ export function ResourceGroupCard({
           <View style={styles.cardHeader}>
             <Text style={styles.itemName}>{first.product.name}</Text>
             <Text style={styles.itemQuantity}>
-              {formatQuantity({ ...first, ammount: total })}
+              {formatQuantity(total, first.product)}
             </Text>
           </View>
-          <ExpirationText expiration={first.expiration} prefix="Najbliższy termin:" />
+          <ExpirationText
+            expiration={first.expiration}
+            prefix="Najbliższy termin:"
+          />
           <View style={styles.batchesRow}>
             <Ionicons
               name={expanded ? "chevron-up" : "chevron-down"}
@@ -149,7 +138,8 @@ export function ResourceGroupCard({
               color={colors.textMuted}
             />
             <Text style={styles.batchesText}>
-              {batches.length} {pluralPl(batches.length, "partia", "partie", "partii")}
+              {batches.length}{" "}
+              {pluralPl(batches.length, "partia", "partie", "partii")}
             </Text>
           </View>
         </View>
@@ -161,13 +151,11 @@ export function ResourceGroupCard({
 
       {expanded &&
         batches.map((b) => (
-          <Pressable
-            key={b.id}
-            style={styles.batch}
-            onPress={() => onPress(b)}
-          >
+          <Pressable key={b.id} style={styles.batch} onPress={() => onPress(b)}>
             <View style={styles.cardBody}>
-              <Text style={styles.batchQuantity}>{formatQuantity(b)}</Text>
+              <Text style={styles.batchQuantity}>
+                {formatQuantity(b.ammount, b.product)}
+              </Text>
               <ExpirationText expiration={b.expiration} prefix="Ważne do:" />
             </View>
             <ConsumeButton
@@ -238,7 +226,12 @@ const useStyles = makeStyles((colors) =>
       alignItems: "center",
       gap: spacing.sm,
     },
-    itemName: { flexShrink: 1, fontSize: 16, fontWeight: "bold", color: colors.text },
+    itemName: {
+      flexShrink: 1,
+      fontSize: 16,
+      fontWeight: "bold",
+      color: colors.text,
+    },
     itemQuantity: { fontSize: 14, color: colors.textMuted, fontWeight: "bold" },
     itemDate: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
     consumeBtn: {

@@ -1,6 +1,6 @@
-import { MaterialIcons } from "@expo/vector-icons";
+import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import { useSQLiteContext } from "expo-sqlite";
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   Alert,
   FlatList,
@@ -8,98 +8,101 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
-import { makeStyles, useTheme } from "../../constants/theme";
-import { Product } from "../../db/dbTypes";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { makeStyles, radius, spacing, useTheme } from "../../constants/theme";
+import { Product, ProductWithUsage } from "../../db/dbTypes";
 import {
-  addProduct,
   deleteProduct,
-  fetchProducts,
-  fetchProductsByName,
-  updateProduct,
+  fetchProductsWithUsage,
+  getProductUsage,
+  ProductUsage,
 } from "../../db/productService";
 import { useDebounce } from "../../hooks/common";
-import AddModal from "./AddModal";
-import DeleteModal from "./DeleteModal";
-import EditModal from "./EditModal";
+import EmptyState from "../reusable/EmptyState";
+import Fab from "../reusable/Fab";
+import ProductFormModal from "./ProductFormModal";
+
+type FormState = { product: Product | null; initialName?: string } | null;
+
+const formatSize = (p: Product) =>
+  [p.size != null ? String(p.size).replace(".", ",") : null, p.unit]
+    .filter(Boolean)
+    .join(" ");
+
+/** „2 zapasach i 1 checkliście” */
+const describeUsage = ({ resources, checklists }: ProductUsage) =>
+  [
+    resources > 0 &&
+      `${resources} ${resources === 1 ? "zapasie" : "zapasach"}`,
+    checklists > 0 &&
+      `${checklists} ${checklists === 1 ? "checkliście" : "checklistach"}`,
+  ]
+    .filter(Boolean)
+    .join(" i ");
 
 export default function ProductsModal() {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [create, setCreate] = useState<Omit<Product, "id"> | null>(null);
-  const [edit, setEdit] = useState<Product | null>(null);
-  const [deleteOpen, setDeleteOpen] = useState<number | null>(null);
+  const [products, setProducts] = useState<ProductWithUsage[]>([]);
+  const [form, setForm] = useState<FormState>(null);
   const [search, setSearch] = useState("");
   const db = useSQLiteContext();
   const styles = useStyles();
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
 
-  useEffect(() => {
-    fetchProducts(db, (p) => setProducts(p));
-  }, []);
-
-  useDebounce(
-    () => {
-      fetchProductsByName(db, search, (p) => setProducts(p));
-    },
-    300,
-    [search],
-  );
-
-  const handleAdd = async (obj: Omit<Product, "id">) => {
+  const load = useCallback(async () => {
     try {
-      const ok = await addProduct(db, obj);
-      if (ok) {
-        setCreate(null);
-        fetchProductsByName(db, search, (p) => setProducts(p));
-      } else {
-        Alert.alert("Nie można dodać", `Nazwa już istnieje`, [
-          { text: "Rozumiem", style: "cancel" },
-        ]);
-      }
+      setProducts(await fetchProductsWithUsage(db, search));
     } catch {
-      Alert.alert("Błąd", "Nie udało się dodać produktu.");
+      Alert.alert("Błąd", "Nie udało się wczytać produktów.");
     }
+  }, [db, search]);
+
+  // Odpala się też przy montowaniu – osobny useEffect niepotrzebny
+  useDebounce(load, 300, [search]);
+
+  const handleSaved = () => {
+    setForm(null);
+    load();
   };
 
-  const handleEdit = async (obj: Product) => {
+  const handleDelete = async (product: Product) => {
     try {
-      const ok = await updateProduct(db, obj);
-      if (ok) {
-        setEdit(null);
-        fetchProductsByName(db, search, (p) => setProducts(p));
-      } else {
-        Alert.alert("Nie można edytować", `Nazwa już istnieje`, [
-          { text: "Rozumiem", style: "cancel" },
-        ]);
-      }
-    } catch {
-      Alert.alert("Błąd", "Nie udało się zapisać zmian.");
-    }
-  };
-
-  const handleDelete = async (id: number) => {
-    try {
-      const ok = await deleteProduct(db, id);
-      setDeleteOpen(null);
-      if (ok) {
-        fetchProductsByName(db, search, (p) => setProducts(p));
-      } else {
+      const usage = await getProductUsage(db, product.id);
+      if (usage.resources > 0 || usage.checklists > 0) {
         Alert.alert(
           "Nie można usunąć",
-          `Produkt jest obecnie przypisany do Twoich zapasów lub checklisty. Usuń go najpierw stamtąd.`,
+          `Produkt „${product.name}” jest używany w ${describeUsage(usage)}. Usuń go najpierw stamtąd.`,
           [{ text: "Rozumiem", style: "cancel" }],
         );
+        return;
       }
+      Alert.alert("Usunąć produkt?", `„${product.name}” zniknie ze słownika.`, [
+        { text: "Anuluj", style: "cancel" },
+        {
+          text: "Usuń",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await deleteProduct(db, product.id);
+              setForm(null);
+              load();
+            } catch {
+              Alert.alert("Błąd", "Nie udało się usunąć produktu.");
+            }
+          },
+        },
+      ]);
     } catch {
-      setDeleteOpen(null);
-      Alert.alert("Błąd", "Nie udało się usunąć produktu.");
+      Alert.alert("Błąd", "Nie udało się sprawdzić użycia produktu.");
     }
   };
 
+  const trimmedSearch = search.trim();
+
   return (
-    <View style={styles.detailsContainer}>
+    <View style={styles.container}>
       <View style={styles.searchWrapper}>
         <MaterialIcons name="search" size={20} color={colors.textMuted} />
         <TextInput
@@ -114,41 +117,78 @@ export default function ProductsModal() {
       <FlatList
         data={products}
         keyExtractor={(item) => item.id.toString()}
-        contentContainerStyle={{ paddingBottom: 120 }}
-        renderItem={({ item }) => (
-          <Pressable style={styles.itemRow} onPress={() => setEdit(item)}>
-            <Text style={styles.itemName}>
-              {item.name} {item.size ?? ""} {item.unit ?? ""}
-            </Text>
-
-            <TouchableOpacity
-              onPress={(e) => {
-                e.stopPropagation();
-                setDeleteOpen(item.id);
-              }}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: 100 + insets.bottom }}
+        renderItem={({ item }) => {
+          const size = formatSize(item);
+          return (
+            <Pressable
+              style={styles.itemRow}
+              onPress={() => setForm({ product: item })}
+              accessibilityRole="button"
             >
-              <MaterialIcons name="delete" size={22} color={colors.danger} />
-            </TouchableOpacity>
-          </Pressable>
-        )}
+              <View style={styles.itemText}>
+                <Text style={styles.itemName}>{item.name}</Text>
+                {size ? <Text style={styles.itemSize}>{size}</Text> : null}
+              </View>
+              <View
+                style={styles.counter}
+                accessibilityLabel={`Zapasy: ${item.resource_count}`}
+              >
+                <Ionicons
+                  name="cube-outline"
+                  size={16}
+                  color={
+                    item.resource_count > 0
+                      ? colors.textSecondary
+                      : colors.textDisabled
+                  }
+                />
+                <Text
+                  style={[
+                    styles.counterText,
+                    item.resource_count === 0 && styles.counterTextEmpty,
+                  ]}
+                >
+                  {item.resource_count}
+                </Text>
+              </View>
+            </Pressable>
+          );
+        }}
         ListEmptyComponent={
-          <Text style={styles.emptyText}>Brak produktów</Text>
+          trimmedSearch ? (
+            <EmptyState
+              icon="search-outline"
+              text={`Brak produktu „${trimmedSearch}”`}
+              actionLabel="Dodaj do słownika"
+              onAction={() =>
+                setForm({ product: null, initialName: trimmedSearch })
+              }
+            />
+          ) : (
+            <EmptyState
+              icon="pricetags-outline"
+              text="Słownik produktów jest pusty"
+              actionLabel="Dodaj pierwszy produkt"
+              onAction={() => setForm({ product: null })}
+            />
+          )
         }
       />
 
-      <TouchableOpacity
-        style={styles.fab}
-        onPress={() => setCreate({ name: "" })}
-      >
-        <Text style={styles.fabText}>+</Text>
-      </TouchableOpacity>
+      <Fab
+        onPress={() => setForm({ product: null })}
+        style={{ bottom: 20 + insets.bottom }}
+      />
 
-      <AddModal create={create} setCreate={setCreate} handleAdd={handleAdd} />
-      <EditModal edit={edit} setEdit={setEdit} handleEdit={handleEdit} />
-      <DeleteModal
-        deleteOpen={deleteOpen}
-        setDeleteOpen={setDeleteOpen}
-        handleDelete={handleDelete}
+      <ProductFormModal
+        visible={form !== null}
+        product={form?.product ?? null}
+        initialName={form?.initialName}
+        onClose={() => setForm(null)}
+        onSaved={handleSaved}
+        onDelete={handleDelete}
       />
     </View>
   );
@@ -156,57 +196,47 @@ export default function ProductsModal() {
 
 const useStyles = makeStyles((colors) =>
   StyleSheet.create({
-    emptyText: {
-      textAlign: "center",
-      color: colors.textDisabled,
-      marginTop: 40,
+    container: {
+      flex: 1,
+      padding: spacing.xl,
+      paddingBottom: 0,
+      backgroundColor: colors.surface,
     },
-    fab: {
-      position: "absolute",
-      bottom: 60,
-      right: 20,
-      backgroundColor: colors.primary,
-      width: 60,
-      height: 60,
-      borderRadius: 30,
-      justifyContent: "center",
-      alignItems: "center",
-      elevation: 5,
-    },
-    fabText: { color: colors.onPrimary, fontSize: 30, fontWeight: "bold" },
-
     searchWrapper: {
       flexDirection: "row",
       alignItems: "center",
-      borderRadius: 16,
+      borderRadius: radius.lg,
       paddingHorizontal: 14,
       height: 50,
-      marginBottom: 20,
+      marginBottom: spacing.md,
       backgroundColor: colors.background,
       borderWidth: 1,
       borderColor: colors.border,
     },
-
     searchInput: {
       flex: 1,
       marginLeft: 10,
       fontSize: 16,
       color: colors.text,
     },
-
-    // Szczegóły
-    detailsContainer: {
-      flex: 1,
-      padding: 20,
-      backgroundColor: colors.surface,
-    },
     itemRow: {
       flexDirection: "row",
-      justifyContent: "space-between",
-      padding: 15,
+      alignItems: "center",
+      paddingVertical: spacing.md,
+      paddingHorizontal: spacing.xs,
       borderBottomWidth: 1,
       borderBottomColor: colors.border,
     },
-    itemName: { fontSize: 16, color: colors.text },
+    itemText: { flex: 1 },
+    itemName: { fontSize: 16, fontWeight: "bold", color: colors.text },
+    itemSize: { fontSize: 14, color: colors.textMuted, marginTop: 2 },
+    counter: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.xs,
+      marginLeft: spacing.md,
+    },
+    counterText: { fontSize: 14, color: colors.textSecondary },
+    counterTextEmpty: { color: colors.textDisabled },
   }),
 );

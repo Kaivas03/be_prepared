@@ -8,7 +8,7 @@
 
 A mobile app for organizing your household supplies for a crisis: food and water stock, first-aid kit, evacuation backpack and preparedness checklists. Everything is stored **locally on the device** (SQLite) – no account and no internet connection required. The user interface is in Polish.
 
-> **Project status:** work in progress. The Products, Inventory and Checklists views work; the Dashboard is still a placeholder (see [Roadmap](#roadmap)).
+> **Project status:** work in progress. All views (Dashboard, Inventory, Checklists, Products) work; next steps are in the [Roadmap](#roadmap).
 
 ## Features
 
@@ -18,11 +18,12 @@ A mobile app for organizing your household supplies for a crisis: food and water
   - location: **Warehouse** (`WAREHOUSE`, "Zapasy"), **First-aid kit** (`MEDKIT`, "Apteczka") or **Evacuation backpack** (`BACKPACK`, "Plecak Ewakuacyjny"),
   - expiration date,
   - optional custom reminder (date/time + text) and a comment.
-- **Checklists** – named lists of target items (product + location + quantity) describing what you *should* have, e.g. a 72-hour backpack. A list can be duplicated and compared against your actual inventory.
+- **Checklists** – named lists of target items (product + quantity) describing what you *should* have, e.g. a 72-hour backpack. Each list has a location; progress counts only **non-expired** stock from that location. Lists can be duplicated, and a missing item can be added to inventory in one tap.
 - **Notifications** – local notifications scheduled automatically:
   - an expiry warning the day before expiration at 9:00,
   - a custom reminder with your own text at the chosen time.
-- **Dashboard (Pulpit)** – planned overview of expiring items and checklist readiness (currently a placeholder).
+- **Dashboard (Pulpit)** – status card (expired / expiring within 30 days), the nearest expiration dates, item counts per location and checklist readiness.
+- **Light / dark theme** – follows the system or a manual choice.
 
 ### Terminology
 
@@ -81,10 +82,11 @@ npx expo start
 app/                      Routing only – route files re-export screens
   _layout.tsx             SQLiteProvider + Stack ("products" opens as a modal)
   (tabs)/_layout.tsx      Tabs: Dashboard, Inventory, Checklists
+  checklist/[id].tsx      Checklist details
 src/
   components/
     dashboard/ inventory/ checklists/ products/   Screens and modals per view
-    reusable/             Shared components (AppDateTimePicker, ProductSelect)
+    reusable/             Shared components (AppModal, AppButton, FormField, ProductSelect, …)
   db/
     database.ts           Schema + migrations
     dbTypes.ts            UI types (X) and database types (DB_X), placementMap
@@ -92,18 +94,19 @@ src/
     *Service.ts           SQL queries (product, resource, checklist)
   services/
     notificationService.ts  Notification scheduling (ids: exp_<id>, rem_<id>)
-  constants/utils.ts      Date formatting, number validation
+  constants/theme.ts      Colour palettes (light/dark), makeStyles, useTheme
+  constants/utils.ts      Date formatting, number validation, shared helpers
   hooks/common.ts         useTimeout, useDebounce
 docs/IMPROVEMENTS.md      Improvement plan per view
 ```
 
 ## Data model
 
-SQLite database `prepper.db`, migrations tracked with `PRAGMA user_version` (currently **v2**).
+SQLite database `prepper.db`, migrations tracked with `PRAGMA user_version` (currently **v3**).
 
 - `products` – `id`, `name` (unique), `size`, `unit`
 - `resources` – `id`, `id_product` → products, `placement`, `ammount`, `expiration`, `remind`, `remind_text`, `comment`
-- `checklists` – `id`, `name`
+- `checklists` – `id`, `name`, `description`, `placement`
 - `checklist_items` – `id`, `id_checklist` → checklists, `id_product` → products, `placement`, `ammount`
 
 Dates are stored as `YYYY-MM-DD` (expiration) and `YYYY-MM-DDTHH:mm` (reminder).
@@ -117,7 +120,7 @@ Dates are stored as `YYYY-MM-DD` (expiration) and `YYYY-MM-DDTHH:mm` (reminder).
 
 ## Roadmap
 
-The detailed improvement plan (theme, shared components, dashboard logic, inventory UX, notification permissions, cleanup) is in [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md).
+The improvement plan (expiry reminders with lead time, planned use-by date, periodic expiry digest, backlog ideas) is in [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md).
 
 ## License
 
@@ -129,7 +132,7 @@ The detailed improvement plan (theme, shared components, dashboard logic, invent
 
 Mobilna aplikacja do organizowania domowych zapasów na wypadek kryzysu: żywność i woda, apteczka, plecak ewakuacyjny oraz checklisty przygotowania. Wszystkie dane są przechowywane **lokalnie na urządzeniu** (SQLite) – nie wymaga konta ani internetu. Interfejs użytkownika jest w całości po polsku.
 
-> **Status projektu:** w trakcie rozwoju. Widoki Produkty, Zapasy i Checklisty działają; Pulpit jest na razie atrapą (zobacz [Plan rozwoju](#plan-rozwoju)).
+> **Status projektu:** w trakcie rozwoju. Wszystkie widoki (Pulpit, Zapasy, Checklisty, Produkty) działają; kolejne kroki – zobacz [Plan rozwoju](#plan-rozwoju).
 
 ## Funkcje
 
@@ -139,11 +142,12 @@ Mobilna aplikacja do organizowania domowych zapasów na wypadek kryzysu: żywno�
   - lokalizacją: **Zapasy** (`WAREHOUSE`), **Apteczka** (`MEDKIT`) lub **Plecak Ewakuacyjny** (`BACKPACK`),
   - datą ważności,
   - opcjonalnym własnym przypomnieniem (data/godzina + treść) i komentarzem.
-- **Checklisty** – nazwane listy docelowych pozycji (produkt + lokalizacja + ilość), opisujące co *powinieneś* mieć, np. plecak na 72 godziny. Listę można zduplikować i porównać z rzeczywistymi zapasami.
+- **Checklisty** – nazwane listy docelowych pozycji (produkt + ilość), opisujące co *powinieneś* mieć, np. plecak na 72 godziny. Każda lista ma lokalizację; postęp liczony jest tylko z **ważnych** zapasów z tej lokalizacji. Listę można zduplikować, a brakującą pozycję dodać do zapasów jednym dotknięciem.
 - **Powiadomienia** – lokalne powiadomienia planowane automatycznie:
   - ostrzeżenie o końcu ważności dzień wcześniej o 9:00,
   - własne przypomnienie z dowolnym tekstem o wybranej porze.
-- **Pulpit** – planowany przegląd produktów z kończącą się ważnością i gotowości checklist (obecnie atrapa).
+- **Pulpit** – karta statusu (po terminie / traci ważność w ciągu 30 dni), najbliższe terminy, liczniki zapasów w lokalizacjach i gotowość checklist.
+- **Motyw jasny / ciemny** – wg ustawień systemu albo wyboru użytkownika.
 
 ### Terminologia
 
@@ -202,10 +206,11 @@ npx expo start
 app/                      Wyłącznie routing – pliki tras re-eksportują ekrany
   _layout.tsx             SQLiteProvider + Stack („products” jako modal)
   (tabs)/_layout.tsx      Zakładki: Pulpit, Zapasy, Checklisty
+  checklist/[id].tsx      Szczegóły checklisty
 src/
   components/
     dashboard/ inventory/ checklists/ products/   Ekrany i modale danego widoku
-    reusable/             Komponenty współdzielone (AppDateTimePicker, ProductSelect)
+    reusable/             Komponenty współdzielone (AppModal, AppButton, FormField, ProductSelect, …)
   db/
     database.ts           Schemat + migracje
     dbTypes.ts            Typy UI (X) i bazodanowe (DB_X), placementMap
@@ -213,18 +218,19 @@ src/
     *Service.ts           Zapytania SQL (product, resource, checklist)
   services/
     notificationService.ts  Planowanie powiadomień (id: exp_<id>, rem_<id>)
-  constants/utils.ts      Formatowanie dat, walidacja liczb
+  constants/theme.ts      Palety kolorów (jasna/ciemna), makeStyles, useTheme
+  constants/utils.ts      Formatowanie dat, walidacja liczb, wspólne helpery
   hooks/common.ts         useTimeout, useDebounce
 docs/IMPROVEMENTS.md      Plan ulepszeń poszczególnych widoków
 ```
 
 ## Model danych
 
-Baza SQLite `prepper.db`, migracje śledzone przez `PRAGMA user_version` (obecnie **v2**).
+Baza SQLite `prepper.db`, migracje śledzone przez `PRAGMA user_version` (obecnie **v3**).
 
 - `products` – `id`, `name` (unikalna), `size`, `unit`
 - `resources` – `id`, `id_product` → products, `placement`, `ammount`, `expiration`, `remind`, `remind_text`, `comment`
-- `checklists` – `id`, `name`
+- `checklists` – `id`, `name`, `description`, `placement`
 - `checklist_items` – `id`, `id_checklist` → checklists, `id_product` → products, `placement`, `ammount`
 
 Daty zapisujemy jako `YYYY-MM-DD` (ważność) i `YYYY-MM-DDTHH:mm` (przypomnienie).
@@ -238,7 +244,7 @@ Daty zapisujemy jako `YYYY-MM-DD` (ważność) i `YYYY-MM-DDTHH:mm` (przypomnien
 
 ## Plan rozwoju
 
-Szczegółowy plan ulepszeń (motyw, komponenty współdzielone, logika pulpitu, UX zapasów, uprawnienia do powiadomień, porządki) znajduje się w [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md).
+Plan ulepszeń (przypomnienia o ważności z wyprzedzeniem, planowana data zużycia, okresowe podsumowanie terminów, backlog pomysłów) znajduje się w [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md).
 
 ## Licencja
 

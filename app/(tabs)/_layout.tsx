@@ -1,4 +1,4 @@
-import { AntDesign, Ionicons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import { Tabs, useRouter } from "expo-router";
 import { useState } from "react";
 import { TouchableOpacity } from "react-native";
@@ -26,8 +26,13 @@ export default function TabsLayout() {
             <TouchableOpacity
               onPress={() => router.push("/products")}
               style={{ marginLeft: 25 }}
+              accessibilityLabel="Produkty"
             >
-              <AntDesign name="database" size={24} color={colors.primary} />
+              <Ionicons
+                name="pricetags-outline"
+                size={24}
+                color={colors.primary}
+              />
             </TouchableOpacity>
           ),
           headerRight: () => (

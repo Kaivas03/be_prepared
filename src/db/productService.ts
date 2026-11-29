@@ -1,19 +1,24 @@
 import { SQLiteDatabase } from "expo-sqlite";
-import { DB_Product, Product } from "./dbTypes";
+import { DB_Product, Product, ProductWithUsage } from "./dbTypes";
 import { dbProdToProd } from "./dbUtils";
 
-export const fetchProducts = async (
-  db: SQLiteDatabase,
-  onFetch: (p: Product[]) => void,
+const normalizeName = (name: string) =>
+  name.trim().replace(/\s+/g, " ").toLocaleLowerCase("pl");
+
+/**
+ * Filtr po fragmencie nazwy i sortowanie w JS – SQLite `LOWER()` / `LIKE`
+ * ignorują wielkość liter tylko dla ASCII („łyżka” nie znalazłoby „Łyżka”),
+ * a `ORDER BY` stawia polskie litery za „Z”. Słownik jest mały.
+ */
+const matchesSearch = <T extends { name: string }>(
+  rows: T[],
+  search: string,
 ) => {
-  const result = await db.getAllAsync<DB_Product>(
-    `SELECT * FROM products ORDER BY name ASC`,
-  );
-  if (result && result.length > 0) {
-    onFetch(result.map((p) => dbProdToProd(p)));
-  } else {
-    onFetch([]);
-  }
+  const q = normalizeName(search);
+  const filtered = q
+    ? rows.filter((r) => normalizeName(r.name).includes(q))
+    : rows;
+  return filtered.sort((a, b) => a.name.localeCompare(b.name, "pl"));
 };
 
 export const fetchProductsByName = async (
@@ -21,108 +26,101 @@ export const fetchProductsByName = async (
   search: string,
   onFetch: (p: Product[]) => void,
 ) => {
-  const trimmed = search.trim();
-
-  if (trimmed.length === 0) {
-    const result = await db.getAllAsync<DB_Product>(
-      `SELECT * FROM products ORDER BY name ASC`,
-    );
-
-    if (result && result.length > 0) {
-      onFetch(result.map((p) => dbProdToProd(p)));
-    } else {
-      onFetch([]);
-    }
-  } else {
-    const result = await db.getAllAsync<DB_Product>(
-      `SELECT * FROM products 
-       WHERE LOWER(name) LIKE LOWER(?) 
-       ORDER BY name ASC`,
-      [`%${trimmed}%`],
-    );
-
-    if (result && result.length > 0) {
-      onFetch(result.map((p) => dbProdToProd(p)));
-    } else {
-      onFetch([]);
-    }
-  }
+  const rows = await db.getAllAsync<DB_Product>(`SELECT * FROM products`);
+  onFetch(matchesSearch(rows, search).map(dbProdToProd));
 };
 
-// DODANE: Dodawanie produktu
+/** Produkt z liczbą zapasów, w których występuje (lista słownika). */
+export const fetchProductsWithUsage = async (
+  db: SQLiteDatabase,
+  search: string,
+): Promise<ProductWithUsage[]> => {
+  const rows = await db.getAllAsync<DB_Product & { resource_count: number }>(
+    `SELECT p.*, (SELECT COUNT(*) FROM resources r WHERE r.id_product = p.id) AS resource_count
+     FROM products p
+`,
+  );
+  return matchesSearch(rows, search).map((r) => ({
+    ...dbProdToProd(r),
+    resource_count: r.resource_count,
+  }));
+};
+
+export type ProductUsage = { resources: number; checklists: number };
+
+/** W ilu zapasach i na ilu checklistach występuje produkt. */
+export const getProductUsage = async (
+  db: SQLiteDatabase,
+  id: number,
+): Promise<ProductUsage> => {
+  const row = await db.getFirstAsync<ProductUsage>(
+    `SELECT
+       (SELECT COUNT(*) FROM resources WHERE id_product = ?) AS resources,
+       (SELECT COUNT(DISTINCT id_checklist) FROM checklist_items WHERE id_product = ?) AS checklists`,
+    [id, id],
+  );
+  return { resources: row?.resources ?? 0, checklists: row?.checklists ?? 0 };
+};
+
+export type ProductSaveError = "empty" | "duplicate";
+
+export type ProductSaveResult =
+  | { ok: true; id: number }
+  | { ok: false; error: ProductSaveError };
+
+// Porównanie w JS – SQLite LOWER() nie obsługuje polskich znaków (Ł, Ś, Ż...)
+const nameTaken = async (
+  db: SQLiteDatabase,
+  name: string,
+  excludeId?: number,
+): Promise<boolean> => {
+  const rows = await db.getAllAsync<{ name: string }>(
+    `SELECT name FROM products WHERE id != ?`,
+    [excludeId ?? -1],
+  );
+  const target = normalizeName(name);
+  return rows.some((r) => normalizeName(r.name) === target);
+};
+
 export const addProduct = async (
   db: SQLiteDatabase,
   product: Omit<Product, "id">,
-): Promise<boolean> => {
-  const trimmed = product.name.trim();
+): Promise<ProductSaveResult> => {
+  const name = product.name.trim().replace(/\s+/g, " ");
+  if (!name) return { ok: false, error: "empty" };
+  if (await nameTaken(db, name)) return { ok: false, error: "duplicate" };
 
-  const checkResult = await db.getFirstAsync<{ count: number }>(
-    `SELECT COUNT(*) as count 
-     FROM products 
-     WHERE LOWER(name) = LOWER(?)`,
-    [trimmed],
+  const result = await db.runAsync(
+    `INSERT INTO products (name, size, unit) VALUES (?, ?, ?)`,
+    [name, product.size ?? null, product.unit?.trim() || null],
   );
-
-  if ((checkResult?.count ?? 0) > 0) {
-    return false;
-  } else {
-    const result = await db.runAsync(
-      `INSERT INTO products (name, size, unit) VALUES (?, ?, ?)`,
-      [product.name, product.size ?? null, product.unit ?? null],
-    );
-    return typeof result.lastInsertRowId === "number";
-  }
+  return { ok: true, id: result.lastInsertRowId };
 };
 
-// DODANE: Edycja produktu
 export const updateProduct = async (
   db: SQLiteDatabase,
   product: Product,
-): Promise<boolean> => {
-  const trimmed = product.name.trim();
+): Promise<ProductSaveResult> => {
+  const name = product.name.trim().replace(/\s+/g, " ");
+  if (!name) return { ok: false, error: "empty" };
+  if (await nameTaken(db, name, product.id))
+    return { ok: false, error: "duplicate" };
 
-  const checkResult = await db.getFirstAsync<{ count: number }>(
-    `SELECT COUNT(*) as count 
-     FROM products 
-     WHERE LOWER(name) = LOWER(?)`,
-    [trimmed],
+  await db.runAsync(
+    `UPDATE products SET name = ?, size = ?, unit = ? WHERE id = ?`,
+    [name, product.size ?? null, product.unit?.trim() || null, product.id],
   );
-
-  if ((checkResult?.count ?? 0) > 0) {
-    return false;
-  } else {
-    const result = await db.runAsync(
-      `UPDATE products SET name = ?, size = ?, unit = ? WHERE id = ?`,
-      [product.name, product.size ?? null, product.unit ?? null, product.id],
-    );
-    return result.changes > 0;
-  }
+  return { ok: true, id: product.id };
 };
 
-// DODANE: Usuwanie produktu
+/** Usuwa produkt, o ile nie jest używany w zapasach ani na checklistach. */
 export const deleteProduct = async (
   db: SQLiteDatabase,
   id: number,
 ): Promise<boolean> => {
-  // 1. Sprawdź czy produkt jest w zapasach
-  const resourceCheck = await db.getFirstAsync<{ count: number }>(
-    `SELECT COUNT(*) as count FROM resources WHERE id_product = ?`,
-    [id],
-  );
+  const usage = await getProductUsage(db, id);
+  if (usage.resources > 0 || usage.checklists > 0) return false;
 
-  // 2. Sprawdź czy produkt jest na jakiejkolwiek checkliście
-  const checklistCheck = await db.getFirstAsync<{ count: number }>(
-    `SELECT COUNT(*) as count FROM checklist_items WHERE id_product = ?`,
-    [id],
-  );
-
-  const isUsed =
-    (resourceCheck?.count ?? 0) > 0 || (checklistCheck?.count ?? 0) > 0;
-
-  if (isUsed) {
-    return false;
-  } else {
-    const result = await db.runAsync(`DELETE FROM products WHERE id = ?`, [id]);
-    return result.changes > 0;
-  }
+  const result = await db.runAsync(`DELETE FROM products WHERE id = ?`, [id]);
+  return result.changes > 0;
 };

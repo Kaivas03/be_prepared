@@ -13,16 +13,13 @@ import {
 } from "react-native";
 import EmptyState from "../reusable/EmptyState";
 import ProgressBar from "../reusable/ProgressBar";
-import {
-  makeStyles,
-  radius,
-  spacing,
-  ThemeColors,
-  useTheme,
-} from "../../constants/theme";
+import { makeStyles, radius, spacing, useTheme } from "../../constants/theme";
 import {
   daysUntil,
+  EXPIRING_SOON_DAYS as SOON_DAYS,
+  expirationColor,
   formatDaysLeft,
+  formatQuantity,
   parseDate,
   pluralPl,
 } from "../../constants/utils";
@@ -39,18 +36,10 @@ import {
   fetchInventoryStats,
 } from "../../db/resourceService";
 
-const SOON_DAYS = 30;
 const EXPIRING_LIMIT = 10;
 
 const products = (n: number) =>
   `${n} ${pluralPl(n, "produkt", "produkty", "produktów")}`;
-
-const expiryColor = (days: number, colors: ThemeColors) =>
-  days < 0
-    ? colors.danger
-    : days <= SOON_DAYS
-      ? colors.warning
-      : colors.textMuted;
 
 export default function DashboardScreen() {
   const db = useSQLiteContext();
@@ -195,12 +184,7 @@ export default function DashboardScreen() {
           )
         : expiring.map((item) => {
             const days = daysUntil(item.expiration);
-            const color = expiryColor(days, colors);
-            const unit = item.product.size
-              ? ` × ${item.product.size}${item.product.unit ? ` ${item.product.unit}` : ""}`
-              : item.product.unit
-                ? ` ${item.product.unit}`
-                : " szt.";
+            const color = expirationColor(days, colors);
             return (
               <Pressable
                 key={item.id}
@@ -212,8 +196,8 @@ export default function DashboardScreen() {
                     {item.product.name}
                   </Text>
                   <Text style={styles.itemMeta} numberOfLines={1}>
-                    {item.ammount}
-                    {unit} · {placementMap[item.placement] ?? item.placement}
+                    {formatQuantity(item.ammount, item.product)} ·{" "}
+                    {placementMap[item.placement] ?? item.placement}
                   </Text>
                 </View>
                 <View style={styles.itemRight}>
