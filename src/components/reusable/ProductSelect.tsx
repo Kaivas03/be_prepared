@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useSQLiteContext } from "expo-sqlite";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
+  Alert,
   Keyboard,
   ScrollView,
   StyleSheet,
@@ -12,7 +13,12 @@ import {
 } from "react-native";
 import { makeStyles, useTheme } from "../../constants/theme";
 import { Product } from "../../db/dbTypes";
-import { fetchProductsByName } from "../../db/productService";
+import {
+  addProduct,
+  fetchProductsByName,
+  matchesSearch,
+  normalizeName,
+} from "../../db/productService";
 
 interface ProductPickerProps {
   onSelect: (product: Product | null) => void;
@@ -27,8 +33,10 @@ export default function ProductPicker({
   const styles = useStyles();
   const { colors } = useTheme();
   const [searchQuery, setSearchQuery] = useState("");
-  const [products, setProducts] = useState<Product[]>([]);
+  // Cały słownik pobierany przy fokusie, filtrowany lokalnie (bez zapytań przy każdym znaku)
+  const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [isFocused, setIsFocused] = useState(false);
+  const [adding, setAdding] = useState(false);
 
   // Ustawiamy początkową wartość, jeśli edytujemy formularz
   useEffect(() => {
@@ -37,14 +45,23 @@ export default function ProductPicker({
     }
   }, [selectedProduct]);
 
-  // Pobieranie danych z bazy przy każdej zmianie tekstu (kiedy pole jest aktywne)
   useEffect(() => {
-    if (isFocused) {
-      fetchProductsByName(db, searchQuery, (fetchedProducts) => {
-        setProducts(fetchedProducts);
-      });
-    }
-  }, [searchQuery, isFocused]);
+    if (!isFocused) return;
+    fetchProductsByName(db, "", setAllProducts).catch(() =>
+      Alert.alert("Błąd", "Nie udało się pobrać listy produktów."),
+    );
+  }, [db, isFocused]);
+
+  const products = useMemo(
+    () => matchesSearch(allProducts, searchQuery),
+    [allProducts, searchQuery],
+  );
+
+  const trimmedQuery = searchQuery.trim().replace(/\s+/g, " ");
+  const exactMatch = products.some(
+    (p) => normalizeName(p.name) === normalizeName(trimmedQuery),
+  );
+  const canQuickAdd = trimmedQuery.length > 0 && !exactMatch;
 
   const handleSelect = (product: Product) => {
     setSearchQuery(product.name);
@@ -53,16 +70,39 @@ export default function ProductPicker({
     onSelect(product);
   };
 
+  const handleQuickAdd = async () => {
+    if (adding) return;
+    setAdding(true);
+    try {
+      const result = await addProduct(db, { name: trimmedQuery });
+      if (!result.ok) {
+        Alert.alert(
+          "Błąd",
+          result.error === "duplicate"
+            ? "Produkt o tej nazwie już istnieje."
+            : "Podaj nazwę produktu.",
+        );
+        return;
+      }
+      const product: Product = { id: result.id, name: trimmedQuery };
+      setAllProducts((list) => [...list, product]);
+      handleSelect(product);
+    } catch {
+      Alert.alert("Błąd", "Nie udało się dodać produktu do słownika.");
+    } finally {
+      setAdding(false);
+    }
+  };
+
   const handleClear = () => {
     setSearchQuery("");
-    setProducts([]);
     onSelect(null);
     setIsFocused(true); // Otwiera listę ponownie
   };
 
   return (
     <View style={styles.container}>
-      <Text style={styles.label}>Wybierz:</Text>
+      <Text style={styles.label}>Produkt</Text>
 
       <View style={styles.inputContainer}>
         <TextInput
@@ -81,7 +121,11 @@ export default function ProductPicker({
           }}
         />
         {searchQuery.length > 0 && (
-          <TouchableOpacity onPress={handleClear} style={styles.clearButton}>
+          <TouchableOpacity
+            onPress={handleClear}
+            style={styles.clearButton}
+            accessibilityLabel="Wyczyść"
+          >
             <Ionicons
               name="close-circle"
               size={20}
@@ -91,7 +135,8 @@ export default function ProductPicker({
         )}
       </View>
 
-      {/* Rozwijana lista wyników */}
+      {/* Lista wyników w normalnym przepływie pod polem – bez pozycjonowania
+          absolutnego zależnego od wysokości labela */}
       {isFocused && (
         <View style={styles.dropdown}>
           {/* ScrollView zamiast FlatList – picker jest renderowany w ScrollView
@@ -99,27 +144,38 @@ export default function ProductPicker({
           <ScrollView
             keyboardShouldPersistTaps="handled" // Pozwala kliknąć element listy bez zamykania klawiatury
             nestedScrollEnabled
-            style={{ maxHeight: 200 }} // Ograniczenie wysokości listy
+            style={styles.dropdownScroll}
           >
-            {products.length === 0 ? (
+            {products.length === 0 && !canQuickAdd && (
               <Text style={styles.emptyText}>
-                Brak produktów. Dodaj go najpierw do słownika.
+                Brak produktów. Wpisz nazwę, aby dodać nowy.
               </Text>
-            ) : (
-              products.map((item) => (
-                <TouchableOpacity
-                  key={item.id}
-                  style={styles.dropdownItem}
-                  onPress={() => handleSelect(item)}
-                >
-                  <Text style={styles.itemText}>{item.name}</Text>
-                  {!!item.size && !!item.unit && (
-                    <Text style={styles.itemSubtext}>
-                      {item.size} {item.unit}
-                    </Text>
-                  )}
-                </TouchableOpacity>
-              ))
+            )}
+            {products.map((item) => (
+              <TouchableOpacity
+                key={item.id}
+                style={styles.dropdownItem}
+                onPress={() => handleSelect(item)}
+              >
+                <Text style={styles.itemText}>{item.name}</Text>
+                {!!item.size && !!item.unit && (
+                  <Text style={styles.itemSubtext}>
+                    {item.size} {item.unit}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            ))}
+            {canQuickAdd && (
+              <TouchableOpacity
+                style={[styles.dropdownItem, styles.addItem]}
+                onPress={handleQuickAdd}
+                disabled={adding}
+              >
+                <Ionicons name="add" size={20} color={colors.primary} />
+                <Text style={styles.addText} numberOfLines={2}>
+                  Dodaj „{trimmedQuery}” do słownika
+                </Text>
+              </TouchableOpacity>
             )}
           </ScrollView>
         </View>
@@ -132,7 +188,6 @@ const useStyles = makeStyles((colors) =>
   StyleSheet.create({
     container: {
       marginBottom: 20,
-      zIndex: 10, // Ważne: żeby lista wyświetlała się nad innymi elementami formularza
     },
     label: {
       fontSize: 16,
@@ -158,19 +213,15 @@ const useStyles = makeStyles((colors) =>
       padding: 10,
     },
     dropdown: {
-      position: "absolute", // Lista "wyskakuje" z normalnego układu
-      top: 75, // Zależne od wysokości Twojego inputa i labela
-      left: 0,
-      right: 0,
+      marginTop: 4,
       backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.border,
       borderRadius: 8,
-      elevation: 5, // Cień na Androidzie
-      shadowColor: colors.shadow, // Cień na iOS
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.1,
-      shadowRadius: 4,
+      overflow: "hidden",
+    },
+    dropdownScroll: {
+      maxHeight: 200,
     },
     dropdownItem: {
       padding: 15,
@@ -186,6 +237,17 @@ const useStyles = makeStyles((colors) =>
     itemSubtext: {
       fontSize: 14,
       color: colors.textMuted,
+    },
+    addItem: {
+      justifyContent: "flex-start",
+      alignItems: "center",
+      gap: 8,
+    },
+    addText: {
+      flex: 1,
+      fontSize: 16,
+      fontWeight: "600",
+      color: colors.primary,
     },
     emptyText: {
       padding: 15,

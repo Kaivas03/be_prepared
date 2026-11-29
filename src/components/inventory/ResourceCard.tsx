@@ -12,6 +12,7 @@ import {
   daysUntil,
   expirationColor,
   formatDaysLeft,
+  formatDaysRelative,
   formatQuantity,
   parseDate,
   pluralPl,
@@ -32,6 +33,17 @@ function ExpirationText({
   return (
     <Text style={[styles.itemDate, { color: expirationColor(days, colors) }]}>
       {prefix} {parseDate(expiration)} ({formatDaysLeft(days)})
+    </Text>
+  );
+}
+
+/** Planowana data zużycia (jeśli ustawiona). */
+function UseByText({ useBy }: { useBy?: string }) {
+  const styles = useStyles();
+  if (!useBy) return null;
+  return (
+    <Text style={styles.itemDate}>
+      Zużyć do: {parseDate(useBy)} ({formatDaysRelative(daysUntil(useBy))})
     </Text>
   );
 }
@@ -78,6 +90,7 @@ export function ResourceCard({ item, onPress, onConsume }: CardProps) {
           </Text>
         </View>
         <ExpirationText expiration={item.expiration} prefix="Ważne do:" />
+        <UseByText useBy={item.use_by} />
       </View>
       <ConsumeButton
         onPress={() => onConsume(item)}
@@ -157,6 +170,7 @@ export function ResourceGroupCard({
                 {formatQuantity(b.ammount, b.product)}
               </Text>
               <ExpirationText expiration={b.expiration} prefix="Ważne do:" />
+              <UseByText useBy={b.use_by} />
             </View>
             <ConsumeButton
               onPress={() => onConsume(b)}

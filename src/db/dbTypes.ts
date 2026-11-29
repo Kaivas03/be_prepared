@@ -27,10 +27,18 @@ export type Resource = {
   placement: Placement;
   ammount: number;
   expiration: string;
+  /** Ile dni przed terminem ważności przypomnieć (brak = bez przypomnienia). */
+  exp_remind_days?: number;
+  /** Planowana data zużycia `YYYY-MM-DD`. */
+  use_by?: string;
+  /** Przypomnienie o planowanym zużyciu `YYYY-MM-DDTHH:mm`. */
   remind?: string;
   remind_text?: string;
   comment?: string;
 };
+
+/** Zapas z ustawioną datą zużycia (Pulpit). */
+export type PlannedResource = Resource & { use_by: string };
 
 export type ChecklistProduct = {
   id: number;
@@ -79,6 +87,8 @@ export type DB_Resource = {
   placement: Placement;
   ammount: number;
   expiration: string;
+  exp_remind_days: number | null;
+  use_by: string | null;
   remind: string | null;
   remind_text: string | null;
   comment: string | null;

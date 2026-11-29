@@ -102,6 +102,14 @@ export const formatDaysLeft = (days: number): string => {
   return days > 0 ? `za ${label}` : `${label} po terminie`;
 };
 
+/** Etykieta planowanej daty (np. zużycia): „dziś”, „za N dni”, „N dni temu”. */
+export const formatDaysRelative = (days: number): string => {
+  if (days === 0) return "dziś";
+  const abs = Math.abs(days);
+  const label = `${abs} ${pluralPl(abs, "dzień", "dni", "dni")}`;
+  return days > 0 ? `za ${label}` : `${label} temu`;
+};
+
 /** Próg „traci ważność wkrótce” (dni) – Pulpit, karty zapasów. */
 export const EXPIRING_SOON_DAYS = 30;
 

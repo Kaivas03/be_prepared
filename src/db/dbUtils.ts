@@ -19,6 +19,8 @@ export const dbResToRes = (row: DB_ResourceRow): Resource => ({
   placement: row.placement,
   ammount: row.ammount,
   expiration: row.expiration,
+  exp_remind_days: row.exp_remind_days ?? undefined,
+  use_by: row.use_by ?? undefined,
   remind: row.remind ?? undefined,
   remind_text: row.remind_text ?? undefined,
   comment: row.comment ?? undefined,

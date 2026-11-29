@@ -86,4 +86,20 @@ export async function initializeDatabase(db: SQLiteDatabase) {
     });
     currentVersion = 3;
   }
+
+  if (currentVersion < 4) {
+    // Zapasy: wyprzedzenie przypomnienia o ważności (NULL = bez przypomnienia)
+    // i planowana data zużycia. Istniejące zapasy zachowują dotychczasowe
+    // zachowanie – przypomnienie dzień przed terminem. Istniejące `remind` /
+    // `remind_text` oznaczają odtąd przypomnienie o planowanym zużyciu.
+    await db.withTransactionAsync(async () => {
+      await db.execAsync(
+        `ALTER TABLE resources ADD COLUMN exp_remind_days INTEGER;`,
+      );
+      await db.execAsync(`UPDATE resources SET exp_remind_days = 1;`);
+      await db.execAsync(`ALTER TABLE resources ADD COLUMN use_by TEXT;`);
+      await db.execAsync(`PRAGMA user_version = 4;`);
+    });
+    currentVersion = 4;
+  }
 }

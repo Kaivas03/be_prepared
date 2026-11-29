@@ -2,7 +2,7 @@ import { SQLiteDatabase } from "expo-sqlite";
 import { DB_Product, Product, ProductWithUsage } from "./dbTypes";
 import { dbProdToProd } from "./dbUtils";
 
-const normalizeName = (name: string) =>
+export const normalizeName = (name: string) =>
   name.trim().replace(/\s+/g, " ").toLocaleLowerCase("pl");
 
 /**
@@ -10,7 +10,7 @@ const normalizeName = (name: string) =>
  * ignorują wielkość liter tylko dla ASCII („łyżka” nie znalazłoby „Łyżka”),
  * a `ORDER BY` stawia polskie litery za „Z”. Słownik jest mały.
  */
-const matchesSearch = <T extends { name: string }>(
+export const matchesSearch = <T extends { name: string }>(
   rows: T[],
   search: string,
 ) => {
@@ -18,7 +18,7 @@ const matchesSearch = <T extends { name: string }>(
   const filtered = q
     ? rows.filter((r) => normalizeName(r.name).includes(q))
     : rows;
-  return filtered.sort((a, b) => a.name.localeCompare(b.name, "pl"));
+  return [...filtered].sort((a, b) => a.name.localeCompare(b.name, "pl"));
 };
 
 export const fetchProductsByName = async (

@@ -19,6 +19,7 @@ import {
   EXPIRING_SOON_DAYS as SOON_DAYS,
   expirationColor,
   formatDaysLeft,
+  formatDaysRelative,
   formatQuantity,
   parseDate,
   pluralPl,
@@ -29,14 +30,17 @@ import {
   InventoryStats,
   Placement,
   placementMap,
+  PlannedResource,
   Resource,
 } from "../../db/dbTypes";
 import {
   fetchExpiringResources,
   fetchInventoryStats,
+  fetchPlannedResources,
 } from "../../db/resourceService";
 
 const EXPIRING_LIMIT = 10;
+const PLANNED_LIMIT = 5;
 
 const products = (n: number) =>
   `${n} ${pluralPl(n, "produkt", "produkty", "produktów")}`;
@@ -50,18 +54,21 @@ export default function DashboardScreen() {
   const [stats, setStats] = useState<InventoryStats | null>(null);
   const [expiring, setExpiring] = useState<Resource[]>([]);
   const [checklists, setChecklists] = useState<ChecklistWithProgress[]>([]);
+  const [planned, setPlanned] = useState<PlannedResource[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
   const reload = useCallback(async () => {
     try {
-      const [s, e, c] = await Promise.all([
+      const [s, e, c, p] = await Promise.all([
         fetchInventoryStats(db, SOON_DAYS),
         fetchExpiringResources(db, SOON_DAYS, EXPIRING_LIMIT),
         fetchChecklistsWithProgress(db),
+        fetchPlannedResources(db, PLANNED_LIMIT),
       ]);
       setStats(s);
       setExpiring(e);
       setChecklists(c);
+      setPlanned(p);
     } catch {
       Alert.alert("Błąd", "Nie udało się wczytać danych pulpitu.");
     }
@@ -211,6 +218,45 @@ export default function DashboardScreen() {
               </Pressable>
             );
           })}
+
+      {planned.length > 0 && (
+        <>
+          <Text style={[styles.sectionTitle, styles.sectionSpacing]}>
+            Zaplanowane do zużycia
+          </Text>
+          {planned.map((item) => {
+            const days = daysUntil(item.use_by);
+            return (
+              <Pressable
+                key={item.id}
+                style={styles.itemRow}
+                onPress={() => openInventory(item.placement)}
+              >
+                <View style={styles.itemMain}>
+                  <Text style={styles.itemName} numberOfLines={1}>
+                    {item.product.name}
+                  </Text>
+                  <Text style={styles.itemMeta} numberOfLines={1}>
+                    {formatQuantity(item.ammount, item.product)} ·{" "}
+                    {placementMap[item.placement] ?? item.placement}
+                  </Text>
+                </View>
+                <View style={styles.itemRight}>
+                  <Text
+                    style={[
+                      styles.itemDays,
+                      { color: days < 0 ? colors.warning : colors.text },
+                    ]}
+                  >
+                    {formatDaysRelative(days)}
+                  </Text>
+                  <Text style={styles.itemDate}>{parseDate(item.use_by)}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </>
+      )}
 
       <Text style={[styles.sectionTitle, styles.sectionSpacing]}>
         Gotowość checklist

@@ -3,7 +3,13 @@ import {
   cancelResourceNotifications,
   scheduleResourceNotifications,
 } from "../services/notificationService";
-import { InventoryStats, Placement, placementMap, Resource } from "./dbTypes";
+import {
+  InventoryStats,
+  Placement,
+  placementMap,
+  PlannedResource,
+  Resource,
+} from "./dbTypes";
 import { DB_ResourceRow, dbResToRes } from "./dbUtils";
 
 const RESOURCE_COLUMNS = `r.id AS resource_id,
@@ -11,6 +17,8 @@ const RESOURCE_COLUMNS = `r.id AS resource_id,
         r.placement,
         r.ammount,
         r.expiration,
+        r.exp_remind_days,
+        r.use_by,
         r.remind,
         r.remind_text,
         r.comment,
@@ -58,6 +66,23 @@ export const fetchExpiringResources = async (
     limit ? [days, limit] : [days],
   );
   return result.map((r) => dbResToRes(r));
+};
+
+/** Zapasy z ustawioną datą zużycia, od najbliższej (łącznie z minionymi). */
+export const fetchPlannedResources = async (
+  db: SQLiteDatabase,
+  limit: number,
+): Promise<PlannedResource[]> => {
+  const result = await db.getAllAsync<DB_ResourceRow>(
+    `SELECT ${RESOURCE_COLUMNS}
+    FROM resources r
+    JOIN products p ON r.id_product = p.id
+    WHERE r.use_by IS NOT NULL
+    ORDER BY r.use_by ASC, p.name ASC
+    LIMIT ?`,
+    [limit],
+  );
+  return result.map((r) => dbResToRes(r) as PlannedResource);
 };
 
 /** Liczba zapasów w każdej lokalizacji (kafelki Pulpitu, zakładki Zapasów). */
@@ -111,13 +136,15 @@ export const addResource = async (
   r: Omit<Resource, "id">,
 ): Promise<number> => {
   const result = await db.runAsync(
-    `INSERT INTO resources (id_product, placement, ammount, expiration, remind, remind_text, comment) 
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO resources (id_product, placement, ammount, expiration, exp_remind_days, use_by, remind, remind_text, comment)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       r.product.id,
       r.placement,
       r.ammount,
       r.expiration,
+      r.exp_remind_days ?? null,
+      r.use_by ?? null,
       r.remind ?? null,
       r.remind_text ?? null,
       r.comment ?? null,
@@ -142,13 +169,15 @@ export const updateResource = async (
 ): Promise<boolean> => {
   const res = await db.runAsync(
     `UPDATE resources 
-     SET id_product = ?, placement = ?, ammount = ?, expiration = ?, remind = ?, remind_text = ?, comment = ? 
+     SET id_product = ?, placement = ?, ammount = ?, expiration = ?, exp_remind_days = ?, use_by = ?, remind = ?, remind_text = ?, comment = ?
      WHERE id = ?`,
     [
       r.product.id,
       r.placement,
       r.ammount,
       r.expiration,
+      r.exp_remind_days ?? null,
+      r.use_by ?? null,
       r.remind ?? null,
       r.remind_text ?? null,
       r.comment ?? null,

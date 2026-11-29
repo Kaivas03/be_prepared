@@ -1,7 +1,27 @@
 import * as Notifications from "expo-notifications";
 import moment from "moment";
 import { Alert } from "react-native";
+import { pluralPl } from "../constants/utils";
 import { Resource } from "../db/dbTypes";
+
+/** Godzina przypomnienia o końcu ważności (na razie stała). */
+export const EXP_REMIND_HOUR = 9;
+
+/** Termin przypomnienia o ważności: `expiration − days` o 9:00. */
+export const expirationReminderDate = (expiration: string, days: number) =>
+  moment(expiration, "YYYY-MM-DD")
+    .subtract(days, "days")
+    .hour(EXP_REMIND_HOUR)
+    .minute(0)
+    .second(0)
+    .millisecond(0)
+    .toDate();
+
+const expiresInText = (days: number) => {
+  if (days === 0) return "traci ważność dziś";
+  if (days === 1) return "traci ważność jutro";
+  return `traci ważność za ${days} ${pluralPl(days, "dzień", "dni", "dni")}`;
+};
 
 // Konfiguracja jak powiadomienia mają się zachowywać, gdy aplikacja jest otwarta
 
@@ -50,13 +70,11 @@ export const scheduleResourceNotifications = async (
 ) => {
   const productName = resource.product.name;
 
-  // 1. POWIADOMIENIE O KOŃCU WAŻNOŚCI
-  if (resource.expiration) {
-    const expDate = moment(resource.expiration)
-      .subtract(1, "days")
-      .hour(9)
-      .minute(0)
-      .toDate(); // Ustawiamy na 9:00 rano
+  // 1. PRZYPOMNIENIE O KOŃCU WAŻNOŚCI – `exp_remind_days` przed terminem, 9:00.
+  // Bez ilości w treści – „Zużyj 1” nie przeplanowuje powiadomień.
+  const days = resource.exp_remind_days;
+  if (resource.expiration && days !== undefined && days !== null) {
+    const expDate = expirationReminderDate(resource.expiration, days);
 
     // Ustawiamy tylko, jeśli data jest w przyszłości
     if (expDate > new Date()) {
@@ -64,7 +82,7 @@ export const scheduleResourceNotifications = async (
         identifier: `exp_${resourceId}`, // Kluczowe: unikalne ID wygasania
         content: {
           title: "Koniec ważności produktu! ⚠️",
-          body: `Twój produkt "${productName}" (Ilość: ${resource.ammount}) traci ważność jutro`,
+          body: `Twój produkt „${productName}” ${expiresInText(days)}`,
           sound: true,
         },
         trigger: {
@@ -75,9 +93,9 @@ export const scheduleResourceNotifications = async (
     }
   }
 
-  // 2. WŁASNE POWIADOMIENIE (Custom Reminder)
+  // 2. PRZYPOMNIENIE O PLANOWANYM ZUŻYCIU
   if (resource.remind) {
-    const remindDate = new Date(resource.remind);
+    const remindDate = moment(resource.remind).toDate();
 
     if (remindDate > new Date()) {
       await Notifications.scheduleNotificationAsync({
