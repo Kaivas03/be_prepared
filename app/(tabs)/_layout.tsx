@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs, useRouter } from "expo-router";
 import { useState } from "react";
-import { TouchableOpacity } from "react-native";
+import { TouchableOpacity, View } from "react-native";
+import DigestSettingsModal from "../../src/components/reusable/DigestSettingsModal";
 import ThemeModal from "../../src/components/reusable/ThemeModal";
 import { useTheme } from "../../src/constants/theme";
 
@@ -9,6 +10,7 @@ export default function TabsLayout() {
   const router = useRouter();
   const { colors } = useTheme();
   const [themeOpen, setThemeOpen] = useState(false);
+  const [digestOpen, setDigestOpen] = useState(false);
 
   return (
     <>
@@ -36,17 +38,28 @@ export default function TabsLayout() {
             </TouchableOpacity>
           ),
           headerRight: () => (
-            <TouchableOpacity
-              onPress={() => setThemeOpen(true)}
-              style={{ marginRight: 25 }}
-              accessibilityLabel="Motyw"
-            >
-              <Ionicons
-                name="contrast-outline"
-                size={24}
-                color={colors.primary}
-              />
-            </TouchableOpacity>
+            <View style={{ flexDirection: "row", marginRight: 25, gap: 20 }}>
+              <TouchableOpacity
+                onPress={() => setDigestOpen(true)}
+                accessibilityLabel="Podsumowanie"
+              >
+                <Ionicons
+                  name="notifications-outline"
+                  size={24}
+                  color={colors.primary}
+                />
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setThemeOpen(true)}
+                accessibilityLabel="Motyw"
+              >
+                <Ionicons
+                  name="contrast-outline"
+                  size={24}
+                  color={colors.primary}
+                />
+              </TouchableOpacity>
+            </View>
           ),
         }}
       >
@@ -79,6 +92,10 @@ export default function TabsLayout() {
         />
       </Tabs>
       <ThemeModal visible={themeOpen} onClose={() => setThemeOpen(false)} />
+      <DigestSettingsModal
+        visible={digestOpen}
+        onClose={() => setDigestOpen(false)}
+      />
     </>
   );
 }

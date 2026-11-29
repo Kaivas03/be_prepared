@@ -1,8 +1,5 @@
 import { SQLiteDatabase } from "expo-sqlite";
-import {
-  cancelResourceNotifications,
-  scheduleResourceNotifications,
-} from "../services/notificationService";
+import { syncScheduledNotifications } from "../services/notificationService";
 import {
   InventoryStats,
   Placement,
@@ -45,6 +42,42 @@ export const fetchResources = async (
   } else {
     onFetch([]);
   }
+};
+
+/** Wszystkie zapasy (planowanie powiadomień i podsumowań). */
+export const fetchAllResources = async (
+  db: SQLiteDatabase,
+): Promise<Resource[]> => {
+  const result = await db.getAllAsync<DB_ResourceRow>(
+    `SELECT ${RESOURCE_COLUMNS}
+    FROM resources r
+    JOIN products p ON r.id_product = p.id`,
+  );
+  return result.map((r) => dbResToRes(r));
+};
+
+// Synchronizacje wykonujemy po kolei; prośby zgłoszone, zanim oczekująca
+// synchronizacja wystartuje, dołączają do niej (i tak odczyta aktualne dane).
+let syncChain: Promise<void> = Promise.resolve();
+let syncQueued = false;
+
+/**
+ * Przeplanowuje powiadomienia (`exp_`, `rem_`, `digest_`) wg aktualnych
+ * zapasów. Wywoływać po każdej zmianie zapasów, przy starcie aplikacji i po
+ * zmianie częstotliwości podsumowań. Nie rzuca wyjątków.
+ */
+export const refreshNotifications = (db: SQLiteDatabase): Promise<void> => {
+  if (syncQueued) return syncChain;
+  syncQueued = true;
+  syncChain = syncChain.then(async () => {
+    syncQueued = false;
+    try {
+      await syncScheduledNotifications(await fetchAllResources(db));
+    } catch (e) {
+      console.error("Nie udało się zaplanować powiadomień:", e);
+    }
+  });
+  return syncChain;
 };
 
 /**
@@ -150,16 +183,10 @@ export const addResource = async (
       r.comment ?? null,
     ],
   );
-  const newId = result.lastInsertRowId;
+  // Powiadomienia w tle – nie wstrzymują zamknięcia formularza
+  refreshNotifications(db);
 
-  // Planowanie powiadomień po udanym zapisie
-  try {
-    await scheduleResourceNotifications(newId, r);
-  } catch (e) {
-    console.error("Nie udało się zaplanować powiadomienia:", e);
-  }
-
-  return newId;
+  return result.lastInsertRowId;
 };
 
 /** Edycja zapasu – powiadomienia planowane od nowa (daty mogły się zmienić). */
@@ -185,17 +212,8 @@ export const updateResource = async (
     ],
   );
 
-  if (res.changes > 0) {
-    try {
-      await cancelResourceNotifications(r.id);
-      await scheduleResourceNotifications(r.id, r);
-    } catch (e) {
-      console.error("Błąd powiadomień:", e);
-    }
-    return true;
-  }
-
-  return false;
+  if (res.changes > 0) refreshNotifications(db);
+  return res.changes > 0;
 };
 
 /**
@@ -218,13 +236,8 @@ export const deleteResource = async (
   db: SQLiteDatabase,
   id: number,
 ): Promise<boolean> => {
-  // Najpierw usuwamy powiadomienia zaplanowane w systemie telefonu
-  try {
-    await cancelResourceNotifications(id);
-  } catch (e) {
-    console.error("Błąd podczas usuwania powiadomień:", e);
-  }
-
   const result = await db.runAsync(`DELETE FROM resources WHERE id = ?`, [id]);
+  // Synchronizacja anuluje powiadomienia usuniętego zapasu i odświeża podsumowania
+  if (result.changes > 0) refreshNotifications(db);
   return result.changes > 0;
 };

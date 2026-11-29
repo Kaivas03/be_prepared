@@ -4,19 +4,49 @@ import {
   Theme,
   ThemeProvider,
 } from "@react-navigation/native";
-import { Stack } from "expo-router";
-import { SQLiteProvider } from "expo-sqlite";
+import * as Notifications from "expo-notifications";
+import { Stack, useRouter } from "expo-router";
+import { SQLiteDatabase, SQLiteProvider } from "expo-sqlite";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { useEffect, useMemo } from "react";
 import { initThemeMode, useTheme } from "../src/constants/theme";
 import { initializeDatabase } from "../src/db/database";
+import { refreshNotifications } from "../src/db/resourceService";
+import { DIGEST_NOTIFICATION_TYPE } from "../src/services/notificationService";
 
 // Zapisany wybór motywu stosujemy przed pierwszym renderem
 initThemeMode();
 
+async function onDatabaseInit(db: SQLiteDatabase) {
+  await initializeDatabase(db);
+  // Odnawia serię podsumowań i przeplanowuje powiadomienia (limit iOS) –
+  // w tle, bez wstrzymywania startu
+  refreshNotifications(db);
+}
+
+/** Tap w powiadomienie z podsumowaniem → Pulpit (także przy zimnym starcie). */
+function useDigestNotificationResponse() {
+  const router = useRouter();
+  const response = Notifications.useLastNotificationResponse();
+
+  useEffect(() => {
+    if (
+      response &&
+      response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER &&
+      response.notification.request.content.data?.type ===
+        DIGEST_NOTIFICATION_TYPE
+    ) {
+      // Czyścimy, żeby ponowne zamontowanie nie nawigowało drugi raz
+      Notifications.clearLastNotificationResponse();
+      router.navigate("/dashboard");
+    }
+  }, [response, router]);
+}
+
 export default function RootLayout() {
   const { colors, isDark } = useTheme();
+  useDigestNotificationResponse();
 
   // Motyw nawigacji (nagłówki, pasek zakładek) z palety aplikacji
   const navTheme = useMemo<Theme>(() => {
@@ -43,7 +73,7 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={navTheme}>
       <StatusBar style={isDark ? "light" : "dark"} />
-      <SQLiteProvider databaseName="prepper.db" onInit={initializeDatabase}>
+      <SQLiteProvider databaseName="prepper.db" onInit={onDatabaseInit}>
         <Stack
           initialRouteName="(tabs)"
           screenOptions={{
