@@ -90,6 +90,15 @@ export default function TabsLayout() {
             ),
           }}
         />
+        <Tabs.Screen
+          name="shopping"
+          options={{
+            title: "Zakupy",
+            tabBarIcon: ({ color, size }) => (
+              <Ionicons name="cart-outline" size={size} color={color} />
+            ),
+          }}
+        />
       </Tabs>
       <ThemeModal visible={themeOpen} onClose={() => setThemeOpen(false)} />
       <DigestSettingsModal

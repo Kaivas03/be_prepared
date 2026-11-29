@@ -113,7 +113,10 @@ export const updateProduct = async (
   return { ok: true, id: product.id };
 };
 
-/** Usuwa produkt, o ile nie jest używany w zapasach ani na checklistach. */
+/**
+ * Usuwa produkt, o ile nie jest używany w zapasach ani na checklistach.
+ * Pozycje listy zakupów z tym produktem znikają razem z nim.
+ */
 export const deleteProduct = async (
   db: SQLiteDatabase,
   id: number,
@@ -121,6 +124,11 @@ export const deleteProduct = async (
   const usage = await getProductUsage(db, id);
   if (usage.resources > 0 || usage.checklists > 0) return false;
 
-  const result = await db.runAsync(`DELETE FROM products WHERE id = ?`, [id]);
-  return result.changes > 0;
+  let changes = 0;
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(`DELETE FROM shopping_items WHERE id_product = ?`, [id]);
+    const result = await db.runAsync(`DELETE FROM products WHERE id = ?`, [id]);
+    changes = result.changes;
+  });
+  return changes > 0;
 };

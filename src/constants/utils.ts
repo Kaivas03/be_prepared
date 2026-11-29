@@ -1,5 +1,5 @@
 import moment from "moment";
-import type { Product } from "../db/dbTypes";
+import { NO_EXPIRATION, type Product } from "../db/dbTypes";
 import type { ThemeColors } from "./theme";
 
 type dateFormats =
@@ -89,6 +89,10 @@ export const pluralPl = (
   if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
   return many;
 };
+
+/** Czy zapas ma termin ważności (a nie umowne „bez terminu”). */
+export const hasExpiration = (expiration: string): boolean =>
+  !!expiration && expiration !== NO_EXPIRATION;
 
 /** Liczba dni od dziś do daty `YYYY-MM-DD` (ujemna = po terminie). */
 export const daysUntil = (date: string): number =>

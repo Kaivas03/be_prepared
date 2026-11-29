@@ -2,7 +2,7 @@ import * as Notifications from "expo-notifications";
 import Storage from "expo-sqlite/kv-store";
 import moment from "moment";
 import { Alert } from "react-native";
-import { pluralPl } from "../constants/utils";
+import { hasExpiration, pluralPl } from "../constants/utils";
 import { Resource } from "../db/dbTypes";
 
 /** Godzina przypomnienia o końcu ważności (na razie stała). */
@@ -87,7 +87,11 @@ const resourceNotifications = (
   // 1. PRZYPOMNIENIE O KOŃCU WAŻNOŚCI – `exp_remind_days` przed terminem, 9:00.
   // Bez ilości w treści – „Zużyj 1” nie przeplanowuje powiadomień.
   const days = resource.exp_remind_days;
-  if (resource.expiration && days !== undefined && days !== null) {
+  if (
+    hasExpiration(resource.expiration) &&
+    days !== undefined &&
+    days !== null
+  ) {
     const date = expirationReminderDate(resource.expiration, days);
     if (date > now) {
       result.push({
@@ -254,7 +258,7 @@ export const syncScheduledNotifications = async (resources: Resource[]) => {
 
   const now = new Date();
   const digests = digestNotifications(
-    resources.map((r) => r.expiration),
+    resources.map((r) => r.expiration).filter(hasExpiration),
     getDigestFrequency(),
     now,
   );

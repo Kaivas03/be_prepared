@@ -102,4 +102,23 @@ export async function initializeDatabase(db: SQLiteDatabase) {
     });
     currentVersion = 4;
   }
+
+  if (currentVersion < 5) {
+    // Lista zakupów: zużyte zapasy do odkupienia (braki z checklist są
+    // wyliczane na bieżąco, nie zapisywane). Nowa tabela – zmiana addytywna.
+    await db.withTransactionAsync(async () => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS shopping_items (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          id_product INTEGER NOT NULL,
+          placement TEXT NOT NULL,
+          ammount INTEGER NOT NULL,
+          created_at TEXT NOT NULL,
+          FOREIGN KEY (id_product) REFERENCES products (id)
+        );
+      `);
+      await db.execAsync(`PRAGMA user_version = 5;`);
+    });
+    currentVersion = 5;
+  }
 }

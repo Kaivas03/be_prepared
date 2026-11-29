@@ -1,13 +1,14 @@
 import moment from "moment";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Alert, StyleSheet, Switch, Text, View } from "react-native";
 import { makeStyles, spacing, useTheme } from "../../constants/theme";
 import {
   formatDateToSave,
+  hasExpiration,
   parseDate,
   validateNumericInput,
 } from "../../constants/utils";
-import { Placement, Product, Resource } from "../../db/dbTypes";
+import { NO_EXPIRATION, Placement, Product, Resource } from "../../db/dbTypes";
 import {
   EXP_REMIND_HOUR,
   expirationReminderDate,
@@ -54,9 +55,10 @@ const EXP_REMIND_OPTIONS: ChipOption<number | null>[] = [
  * jeśli wypada dziś, a godzina przypomnienia już minęła – jutro.
  */
 const defaultUseBy = (expiration?: string): string => {
-  let date = expiration
-    ? moment(expiration, "YYYY-MM-DD").subtract(7, "days")
-    : today();
+  let date =
+    expiration && hasExpiration(expiration)
+      ? moment(expiration, "YYYY-MM-DD").subtract(7, "days")
+      : today();
   if (date.isBefore(today())) date = today();
   const [h, m] = DEFAULT_USE_BY_TIME.split(":").map(Number);
   if (
@@ -111,10 +113,17 @@ export default function ResourceModal({
   const [remindEnabled, setRemindEnabled] = useState(false);
   const [remindTime, setRemindTime] = useState(DEFAULT_USE_BY_TIME);
   const [remindText, setRemindText] = useState("");
+  // Termin i przypomnienie sprzed włączenia „bez terminu” – do przywrócenia
+  const stashedExpiration = useRef<{
+    date: string;
+    remind: number | null;
+  } | null>(null);
+  const noExpiration = !hasExpiration(expiration);
 
   // Inicjalizacja danych przy otwarciu modala
   useEffect(() => {
     if (!visible) return;
+    stashedExpiration.current = null;
     if (isEditMode && resource) {
       setProduct(resource.product);
       setAmmount(resource.ammount);
@@ -157,6 +166,18 @@ export default function ResourceModal({
     initialProduct,
     initialAmmount,
   ]);
+
+  const handleToggleNoExpiration = (value: boolean) => {
+    if (value) {
+      stashedExpiration.current = { date: expiration, remind: expRemindDays };
+      setExpiration(NO_EXPIRATION);
+      setExpRemindDays(null); // bez terminu nie ma o czym przypominać
+    } else {
+      const stash = stashedExpiration.current;
+      setExpiration(stash?.date ?? shortcutDate(EXPIRATION_SHORTCUTS[1]));
+      setExpRemindDays(stash ? stash.remind : DEFAULT_EXP_REMIND_DAYS);
+    }
+  };
 
   // Uprawnienia do powiadomień prosimy dopiero przy włączaniu przypomnienia
   const handleExpRemindChange = async (days: number | null) => {
@@ -325,26 +346,42 @@ export default function ResourceModal({
 
       {/* TERMIN WAŻNOŚCI */}
       <Text style={styles.sectionTitle}>Termin ważności</Text>
-      <AppDateTimePicker
-        mode="date"
-        label="Data"
-        value={moment(expiration, "YYYY-MM-DD").toDate()}
-        onChange={(d) => setExpiration(formatDateToSave(d))}
-      />
-      <ChoiceChips
-        options={EXPIRATION_SHORTCUTS}
-        value={selectedShortcut}
-        onChange={(v) => {
-          const s = EXPIRATION_SHORTCUTS.find((x) => x.value === v);
-          if (s) setExpiration(shortcutDate(s));
-        }}
-      />
-      <ChoiceChips
-        label="Przypomnij przed terminem"
-        options={EXP_REMIND_OPTIONS}
-        value={expRemindDays}
-        onChange={handleExpRemindChange}
-      />
+      <View style={[styles.row, styles.rowTight]}>
+        <Text style={[styles.labelS, styles.rowLabel]}>
+          Bez terminu (np. latarka, dokumenty)
+        </Text>
+        <Switch
+          value={noExpiration}
+          onValueChange={handleToggleNoExpiration}
+          {...switchColors}
+          thumbColor={noExpiration ? colors.primary : colors.textDisabled}
+          accessibilityLabel="Bez terminu ważności"
+        />
+      </View>
+      {!noExpiration && (
+        <>
+          <AppDateTimePicker
+            mode="date"
+            label="Data"
+            value={moment(expiration, "YYYY-MM-DD").toDate()}
+            onChange={(d) => setExpiration(formatDateToSave(d))}
+          />
+          <ChoiceChips
+            options={EXPIRATION_SHORTCUTS}
+            value={selectedShortcut}
+            onChange={(v) => {
+              const s = EXPIRATION_SHORTCUTS.find((x) => x.value === v);
+              if (s) setExpiration(shortcutDate(s));
+            }}
+          />
+          <ChoiceChips
+            label="Przypomnij przed terminem"
+            options={EXP_REMIND_OPTIONS}
+            value={expRemindDays}
+            onChange={handleExpRemindChange}
+          />
+        </>
+      )}
       {expRemindDate && (
         <Text style={[styles.hint, expRemindPassed && styles.hintWarning]}>
           {expRemindPassed
@@ -453,6 +490,8 @@ const useStyles = makeStyles((colors) =>
       justifyContent: "space-between",
       marginVertical: 10,
     },
+    rowTight: { marginTop: 0 },
+    rowLabel: { flex: 1, marginRight: spacing.sm },
     divider: {
       height: 1,
       backgroundColor: colors.border,

@@ -14,6 +14,7 @@ import {
   formatDaysLeft,
   formatDaysRelative,
   formatQuantity,
+  hasExpiration,
   parseDate,
   pluralPl,
 } from "../../constants/utils";
@@ -29,6 +30,9 @@ function ExpirationText({
   const styles = useStyles();
   const { colors } = useTheme();
   if (!expiration) return null;
+  if (!hasExpiration(expiration)) {
+    return <Text style={styles.itemDate}>Bez terminu ważności</Text>;
+  }
   const days = daysUntil(expiration);
   return (
     <Text style={[styles.itemDate, { color: expirationColor(days, colors) }]}>
@@ -45,6 +49,22 @@ function UseByText({ useBy }: { useBy?: string }) {
     <Text style={styles.itemDate}>
       Zużyć do: {parseDate(useBy)} ({formatDaysRelative(daysUntil(useBy))})
     </Text>
+  );
+}
+
+/** Wskazówka FIFO: partia o najbliższym terminie spośród kilku partii produktu. */
+function FifoBadge() {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  return (
+    <View style={styles.fifoBadge}>
+      <Ionicons
+        name="arrow-down-circle-outline"
+        size={13}
+        color={colors.text}
+      />
+      <Text style={styles.fifoText}>Zużyj najpierw</Text>
+    </View>
   );
 }
 
@@ -73,12 +93,19 @@ function ConsumeButton({
 
 type CardProps = {
   item: Resource;
+  /** Partia o najbliższym terminie spośród kilku partii tego produktu. */
+  useFirst?: boolean;
   onPress: (r: Resource) => void;
   onConsume: (r: Resource) => void;
 };
 
 /** Pojedynczy zapas (jedna partia). */
-export function ResourceCard({ item, onPress, onConsume }: CardProps) {
+export function ResourceCard({
+  item,
+  useFirst = false,
+  onPress,
+  onConsume,
+}: CardProps) {
   const styles = useStyles();
   return (
     <Pressable style={styles.card} onPress={() => onPress(item)}>
@@ -91,6 +118,7 @@ export function ResourceCard({ item, onPress, onConsume }: CardProps) {
         </View>
         <ExpirationText expiration={item.expiration} prefix="Ważne do:" />
         <UseByText useBy={item.use_by} />
+        {useFirst && <FifoBadge />}
       </View>
       <ConsumeButton
         onPress={() => onConsume(item)}
@@ -123,6 +151,8 @@ export function ResourceGroupCard({
   const styles = useStyles();
   const { colors } = useTheme();
   const first = batches[0];
+  // FIFO ma sens tylko, gdy najbliższa partia ma termin ważności
+  const fifo = hasExpiration(first.expiration);
   const total = batches.reduce((sum, r) => sum + r.ammount, 0);
 
   return (
@@ -163,7 +193,7 @@ export function ResourceGroupCard({
       </Pressable>
 
       {expanded &&
-        batches.map((b) => (
+        batches.map((b, i) => (
           <Pressable key={b.id} style={styles.batch} onPress={() => onPress(b)}>
             <View style={styles.cardBody}>
               <Text style={styles.batchQuantity}>
@@ -171,6 +201,7 @@ export function ResourceGroupCard({
               </Text>
               <ExpirationText expiration={b.expiration} prefix="Ważne do:" />
               <UseByText useBy={b.use_by} />
+              {fifo && i === 0 && <FifoBadge />}
             </View>
             <ConsumeButton
               onPress={() => onConsume(b)}
@@ -248,6 +279,18 @@ const useStyles = makeStyles((colors) =>
     },
     itemQuantity: { fontSize: 14, color: colors.textMuted, fontWeight: "bold" },
     itemDate: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
+    fifoBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 3,
+      alignSelf: "flex-start",
+      marginTop: 6,
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderRadius: radius.sm,
+      backgroundColor: colors.track,
+    },
+    fifoText: { fontSize: 11, fontWeight: "700", color: colors.text },
     consumeBtn: {
       flexDirection: "row",
       alignItems: "center",

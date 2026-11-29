@@ -1,12 +1,18 @@
 import { SQLiteDatabase } from "expo-sqlite";
 import {
+  ChecklistTemplate,
+  templateAmount,
+} from "../constants/checklistTemplates";
+import {
   Checklist,
   ChecklistItemWithStock,
   ChecklistWithProgress,
   DB_Checklist,
   DB_ChecklistProduct,
   Placement,
+  ShoppingShortage,
 } from "./dbTypes";
+import { normalizeName } from "./productService";
 
 /**
  * Stan pozycji checklisty: suma ważnych (termin >= dziś) zapasów produktu
@@ -107,6 +113,63 @@ export const fetchChecklistItemsWithStock = async (
   }));
 };
 
+/**
+ * Braki ze wszystkich checklist (lista zakupów). Checklisty z tą samą
+ * lokalizacją liczą ten sam stan, więc brak produktu w lokalizacji to
+ * największy brak spośród nich (nie suma).
+ */
+export const fetchChecklistShortages = async (
+  db: SQLiteDatabase,
+): Promise<ShoppingShortage[]> => {
+  const rows = await db.getAllAsync<{
+    id_product: number;
+    placement: Placement;
+    checklist_name: string;
+    missing: number;
+    product_name: string;
+    size: number | null;
+    unit: string | null;
+  }>(
+    `SELECT * FROM (
+      SELECT ci.id_product,
+        COALESCE(c.placement, ci.placement) AS placement,
+        c.name AS checklist_name,
+        ci.ammount - ${CURRENT_STOCK_SQL} AS missing,
+        p.name AS product_name, p.size, p.unit
+      FROM checklist_items ci
+      JOIN checklists c ON c.id = ci.id_checklist
+      JOIN products p ON p.id = ci.id_product
+    ) WHERE missing > 0`,
+  );
+
+  const byKey = new Map<string, ShoppingShortage>();
+  for (const r of rows) {
+    const key = `${r.id_product}:${r.placement}`;
+    const found = byKey.get(key);
+    if (found) {
+      found.missing = Math.max(found.missing, r.missing);
+      if (!found.checklists.includes(r.checklist_name)) {
+        found.checklists.push(r.checklist_name);
+      }
+    } else {
+      byKey.set(key, {
+        product: {
+          id: r.id_product,
+          name: r.product_name,
+          size: r.size ?? undefined,
+          unit: r.unit ?? undefined,
+        },
+        placement: r.placement,
+        missing: r.missing,
+        checklists: [r.checklist_name],
+      });
+    }
+  }
+  return [...byKey.values()].sort((a, b) =>
+    a.product.name.localeCompare(b.product.name, "pl"),
+  );
+};
+
 /** Tworzy nową pustą checklistę. */
 export const addChecklist = async (
   db: SQLiteDatabase,
@@ -172,6 +235,57 @@ export const duplicateChecklist = async (
     );
   });
   return newId;
+};
+
+/**
+ * Tworzy checklistę z szablonu z ilościami dla `people` osób. Produkty
+ * dopasowuje po nazwie do słownika, brakujące dodaje. Zwraca id checklisty.
+ */
+export const createChecklistFromTemplate = async (
+  db: SQLiteDatabase,
+  template: ChecklistTemplate,
+  people: number,
+): Promise<number> => {
+  let checklistId = 0;
+  await db.withTransactionAsync(async () => {
+    // Porównanie nazw w JS – SQLite LOWER() nie obsługuje polskich liter
+    const products = await db.getAllAsync<{ id: number; name: string }>(
+      `SELECT id, name FROM products`,
+    );
+    const idByName = new Map(
+      products.map((p) => [normalizeName(p.name), p.id]),
+    );
+
+    const res = await db.runAsync(
+      `INSERT INTO checklists (name, description, placement) VALUES (?, ?, ?)`,
+      [template.name, template.description, template.placement],
+    );
+    checklistId = res.lastInsertRowId;
+
+    for (const item of template.items) {
+      const key = normalizeName(item.name);
+      let productId = idByName.get(key);
+      if (productId === undefined) {
+        const p = await db.runAsync(
+          `INSERT INTO products (name, size, unit) VALUES (?, ?, ?)`,
+          [item.name, item.size ?? null, item.unit ?? null],
+        );
+        productId = p.lastInsertRowId;
+        idByName.set(key, productId);
+      }
+      await db.runAsync(
+        `INSERT INTO checklist_items (id_checklist, id_product, placement, ammount)
+         VALUES (?, ?, ?, ?)`,
+        [
+          checklistId,
+          productId,
+          template.placement,
+          templateAmount(item, people),
+        ],
+      );
+    }
+  });
+  return checklistId;
 };
 
 // --- OPERACJE NA ELEMENTACH CHECKLISTY (checklist_items) ---

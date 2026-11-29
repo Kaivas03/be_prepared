@@ -12,6 +12,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { ChecklistTemplate } from "../../constants/checklistTemplates";
 import { makeStyles, radius, spacing, useTheme } from "../../constants/theme";
 import {
   Checklist,
@@ -20,6 +21,7 @@ import {
 } from "../../db/dbTypes";
 import {
   addChecklist,
+  createChecklistFromTemplate,
   deleteChecklist,
   duplicateChecklist,
   fetchChecklistsWithProgress,
@@ -31,6 +33,7 @@ import EmptyState from "../reusable/EmptyState";
 import Fab from "../reusable/Fab";
 import ProgressBar from "../reusable/ProgressBar";
 import ChecklistFormModal from "./ChecklistFormModal";
+import ChecklistTemplateModal from "./ChecklistTemplateModal";
 
 export default function ChecklistsScreen() {
   const db = useSQLiteContext();
@@ -44,6 +47,8 @@ export default function ChecklistsScreen() {
   const [form, setForm] = useState<Checklist | null | undefined>(undefined);
   // Menu akcji karty (⋯ lub przytrzymanie)
   const [menuFor, setMenuFor] = useState<ChecklistWithProgress | null>(null);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   const reload = useCallback(async () => {
     try {
@@ -77,6 +82,25 @@ export default function ChecklistsScreen() {
       reload();
     } catch {
       Alert.alert("Błąd", "Nie udało się zapisać checklisty.");
+    }
+  };
+
+  const handleCreateFromTemplate = async (
+    template: ChecklistTemplate,
+    people: number,
+  ) => {
+    setCreating(true);
+    try {
+      const id = await createChecklistFromTemplate(db, template, people);
+      setTemplatesOpen(false);
+      router.push({
+        pathname: "/checklist/[id]",
+        params: { id: id.toString() },
+      });
+    } catch {
+      Alert.alert("Błąd", "Nie udało się utworzyć checklisty z szablonu.");
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -178,6 +202,15 @@ export default function ChecklistsScreen() {
             colors={[colors.primary]}
           />
         }
+        ListHeaderComponent={
+          <AppButton
+            variant="secondary"
+            icon="albums-outline"
+            title="Utwórz z szablonu"
+            style={styles.templateButton}
+            onPress={() => setTemplatesOpen(true)}
+          />
+        }
         ListEmptyComponent={
           <EmptyState
             icon="list-outline"
@@ -195,6 +228,13 @@ export default function ChecklistsScreen() {
         onClose={() => setForm(undefined)}
         checklist={form ?? null}
         onSave={handleSave}
+      />
+
+      <ChecklistTemplateModal
+        visible={templatesOpen}
+        onClose={() => setTemplatesOpen(false)}
+        onCreate={handleCreateFromTemplate}
+        saving={creating}
       />
 
       <AppModal
@@ -276,6 +316,7 @@ const useStyles = makeStyles((colors) =>
       marginTop: 4,
       fontWeight: "600",
     },
+    templateButton: { flex: 0, marginBottom: spacing.md },
     menu: { gap: spacing.sm },
     menuButton: { flex: 0 },
   }),

@@ -21,6 +21,13 @@ export const placement = Object.entries(placementMap).map(([id, name]) => ({
   name,
 }));
 
+/**
+ * Umowna data ważności zapasu bez terminu (latarka, dokumenty) – kolumna
+ * `expiration` jest `NOT NULL`. Sortuje się na końcu, nie trafia do statystyk
+ * ważności ani powiadomień.
+ */
+export const NO_EXPIRATION = "9999-12-31";
+
 export type Resource = {
   id: number;
   product: Product;
@@ -73,6 +80,24 @@ export type ChecklistItemWithStock = ChecklistProduct & {
   current_stock: number;
 };
 
+/** Brak z checklist: produkt, którego ważnych zapasów w lokalizacji jest za mało. */
+export type ShoppingShortage = {
+  product: Product;
+  placement: Placement;
+  /** Brakująca ilość – największy brak spośród checklist z tą lokalizacją. */
+  missing: number;
+  /** Nazwy checklist, na których brakuje produktu. */
+  checklists: string[];
+};
+
+/** Zużyty zapas do odkupienia (tabela `shopping_items`). */
+export type ShoppingItem = {
+  id: number;
+  product: Product;
+  placement: Placement;
+  ammount: number;
+};
+
 // Typy bazy danych
 export type DB_Product = {
   id: number;
@@ -107,4 +132,12 @@ export type DB_Checklist = {
   name: string;
   description: string | null;
   placement: Placement | null;
+};
+
+export type DB_ShoppingItem = {
+  id: number;
+  id_product: number;
+  placement: Placement;
+  ammount: number;
+  created_at: string;
 };

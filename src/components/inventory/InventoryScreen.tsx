@@ -15,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { makeStyles, radius, spacing, useTheme } from "../../constants/theme";
+import { hasExpiration } from "../../constants/utils";
 import { placement, Placement, placementMap, Resource } from "../../db/dbTypes";
 import {
   addResource,
@@ -24,6 +25,7 @@ import {
   updateResource,
   updateResourceAmount,
 } from "../../db/resourceService";
+import { addShoppingItem } from "../../db/shoppingService";
 import EmptyState from "../reusable/EmptyState";
 import Fab from "../reusable/Fab";
 import { ResourceCard, ResourceGroupCard } from "./ResourceCard";
@@ -57,6 +59,27 @@ const groupByProduct = (items: Resource[]): Row[] => {
       ? { kind: "single", key: `r${batches[0].id}`, item: batches[0] }
       : { kind: "group", key: `p${productId}`, productId, batches },
   );
+};
+
+/**
+ * FIFO: id partii o najbliższym terminie dla produktów z kilkoma partiami
+ * (lista jest posortowana od najbliższego terminu). Partie bez terminu pomijamy.
+ */
+const firstBatchIds = (items: Resource[]): Set<number> => {
+  const counts = new Map<number, number>();
+  items.forEach((r) =>
+    counts.set(r.product.id, (counts.get(r.product.id) ?? 0) + 1),
+  );
+  const seen = new Set<number>();
+  const result = new Set<number>();
+  items.forEach((r) => {
+    if (seen.has(r.product.id)) return;
+    seen.add(r.product.id);
+    if ((counts.get(r.product.id) ?? 0) > 1 && hasExpiration(r.expiration)) {
+      result.add(r.id);
+    }
+  });
+  return result;
 };
 
 const emptyCounts = () =>
@@ -140,14 +163,15 @@ export default function InventoryScreen() {
   const rows = useMemo<Row[]>(() => {
     const q = query.trim().toLocaleLowerCase("pl");
     const filtered = q
-      ? items.filter((r) =>
-          r.product.name.toLocaleLowerCase("pl").includes(q),
-        )
+      ? items.filter((r) => r.product.name.toLocaleLowerCase("pl").includes(q))
       : items;
     return grouped
       ? groupByProduct(filtered)
       : filtered.map((item) => ({ kind: "single", key: `r${item.id}`, item }));
   }, [items, query, grouped]);
+
+  // Liczone z całej kategorii – wyszukiwanie nie zmienia wskazanej partii
+  const useFirstIds = useMemo(() => firstBatchIds(items), [items]);
 
   const handleAdd = async (r: Omit<Resource, "id">) => {
     try {
@@ -185,7 +209,18 @@ export default function InventoryScreen() {
     }
   };
 
+  const handleDeleteAndShop = async (item: Resource) => {
+    try {
+      await addShoppingItem(db, item.product.id, item.placement, 1);
+    } catch {
+      Alert.alert("Błąd", "Nie udało się dodać produktu do listy zakupów.");
+      return;
+    }
+    handleDelete(item.id);
+  };
+
   // Szybka akcja „Zużyj 1”; przy ostatniej sztuce pytamy o usunięcie zapasu
+  // (Android obsługuje maks. 3 przyciski w Alert)
   const handleConsumeOne = (item: Resource) => {
     if (item.ammount <= 1) {
       Alert.alert(
@@ -197,6 +232,10 @@ export default function InventoryScreen() {
             text: "Usuń",
             style: "destructive",
             onPress: () => handleDelete(item.id),
+          },
+          {
+            text: "Usuń i dodaj do zakupów",
+            onPress: () => handleDeleteAndShop(item),
           },
         ],
       );
@@ -217,6 +256,7 @@ export default function InventoryScreen() {
     row.kind === "single" ? (
       <ResourceCard
         item={row.item}
+        useFirst={useFirstIds.has(row.item.id)}
         onPress={setModalState}
         onConsume={handleConsumeOne}
       />
@@ -272,7 +312,11 @@ export default function InventoryScreen() {
                 hitSlop={8}
                 accessibilityLabel="Wyczyść wyszukiwanie"
               >
-                <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+                <Ionicons
+                  name="close-circle"
+                  size={18}
+                  color={colors.textMuted}
+                />
               </TouchableOpacity>
             ) : null}
           </View>
