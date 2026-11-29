@@ -1,5 +1,6 @@
 import * as Notifications from "expo-notifications";
 import moment from "moment";
+import { Alert } from "react-native";
 import { Resource } from "../db/dbTypes";
 
 // Konfiguracja jak powiadomienia mają się zachowywać, gdy aplikacja jest otwarta
@@ -13,58 +14,28 @@ Notifications.setNotificationHandler({
   }),
 });
 
-export const requestNotificationPermissions = async () => {
-  const { status: existingStatus } = await Notifications.getPermissionsAsync();
-  let finalStatus = existingStatus;
-  if (existingStatus !== "granted") {
-    const { status } = await Notifications.requestPermissionsAsync();
-    finalStatus = status;
-  }
-  if (finalStatus !== "granted") {
-    alert("Brak uprawnień do powiadomień!");
+// Ciche sprawdzenie statusu – bez prośby i bez komunikatu
+export const hasNotificationPermission = async () => {
+  const { status } = await Notifications.getPermissionsAsync();
+  return status === "granted";
+};
+
+// Prosi o uprawnienia (jeśli trzeba) i informuje użytkownika o odmowie.
+// Wywoływać dopiero w reakcji na akcję użytkownika, nie przy starcie aplikacji.
+export const requestNotificationPermissions = async (showAlert = true) => {
+  if (await hasNotificationPermission()) return true;
+
+  const { status } = await Notifications.requestPermissionsAsync();
+  if (status !== "granted") {
+    if (showAlert) {
+      Alert.alert(
+        "Brak uprawnień",
+        "Aby otrzymywać powiadomienia, zezwól na nie w ustawieniach telefonu.",
+      );
+    }
     return false;
   }
   return true;
-};
-
-// 1. Powiadomienie natychmiastowe (Testowe)
-export const sendImmediateNotification = async () => {
-  await Notifications.scheduleNotificationAsync({
-    content: {
-      title: "Test powiadomienia 🔔",
-      body: "To powiadomienie pojawiło się po naciśnięciu przycisku!",
-      data: { data: "goes here" },
-    },
-    trigger: null, // null oznacza "natychmiast"
-  });
-};
-
-// 2. Powiadomienie na konkretną datę (Planowane)
-export const scheduleExpiryNotification = async (
-  itemName: string,
-  date: Date,
-) => {
-  // Ustawiamy powiadomienie np. na godzinę 9:00 rano w dniu wygaśnięcia
-  // (Możesz też odjąć np. 3 dni od daty: new Date(date.getTime() - 3 * 24 * 60 * 60 * 1000))
-
-  const trigger = date;
-
-  await Notifications.scheduleNotificationAsync({
-    content: {
-      title: "Kończy się ważność! ⚠️",
-      body: `Produkt: ${itemName} wygasa dzisiaj! Sprawdź swoje zapasy.`,
-      sound: true,
-    },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DATE,
-      date: trigger,
-    },
-  });
-
-  // const all = await Notifications.getAllScheduledNotificationsAsync();
-  // all.forEach((n) => {
-  //   console.log(n);
-  // });
 };
 
 export const cancelResourceNotifications = async (resourceId: number) => {
@@ -105,7 +76,7 @@ export const scheduleResourceNotifications = async (
   }
 
   // 2. WŁASNE POWIADOMIENIE (Custom Reminder)
-  if (resource.remind && resource.remind_text) {
+  if (resource.remind) {
     const remindDate = new Date(resource.remind);
 
     if (remindDate > new Date()) {
@@ -113,7 +84,7 @@ export const scheduleResourceNotifications = async (
         identifier: `rem_${resourceId}`, // Kluczowe: unikalne ID przypomnienia
         content: {
           title: `Przypomnienie: ${productName} 🔔`,
-          body: resource.remind_text, // Własny tekst od użytkownika
+          body: resource.remind_text || `Czas zużyć: ${productName}`,
           sound: true,
         },
         trigger: {

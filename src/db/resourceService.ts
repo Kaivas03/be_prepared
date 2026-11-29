@@ -3,8 +3,28 @@ import {
   cancelResourceNotifications,
   scheduleResourceNotifications,
 } from "../services/notificationService";
-import { DB_Product, DB_Resource, Placement, Resource } from "./dbTypes";
+import {
+  DB_Product,
+  DB_Resource,
+  InventoryStats,
+  Placement,
+  placementMap,
+  Resource,
+} from "./dbTypes";
 import { dbResToRes } from "./dbUtils";
+
+const RESOURCE_COLUMNS = `r.id AS resource_id,
+        r.id_product,
+        r.placement,
+        r.ammount,
+        r.expiration,
+        r.remind,
+        r.remind_text,
+        r.comment,
+        p.id AS product_id,
+        p.name,
+        p.size,
+        p.unit`;
 
 export const fetchResources = async (
   db: SQLiteDatabase,
@@ -12,22 +32,11 @@ export const fetchResources = async (
   placement: Placement,
 ) => {
   const result = await db.getAllAsync<DB_Resource & DB_Product>(
-    `SELECT r.id AS resource_id, 
-        r.id_product, 
-        r.placement, 
-        r.ammount, 
-        r.expiration, 
-        r.remind, 
-        r.remind_text, 
-        r.comment,
-        p.id AS product_id, 
-        p.name, 
-        p.size, 
-        p.unit  
-    FROM resources r 
-    JOIN products p ON r.id_product = p.id 
+    `SELECT ${RESOURCE_COLUMNS}
+    FROM resources r
+    JOIN products p ON r.id_product = p.id
     WHERE r.placement = ?
-    ORDER BY p.name ASC`,
+    ORDER BY r.expiration ASC, p.name ASC`,
     [placement],
   );
   if (result && result.length > 0) {
@@ -35,6 +44,73 @@ export const fetchResources = async (
   } else {
     onFetch([]);
   }
+};
+
+/**
+ * Zapasy, których termin ważności mija w ciągu `days` dni (łącznie z
+ * przeterminowanymi), od najkrótszego terminu.
+ */
+export const fetchExpiringResources = async (
+  db: SQLiteDatabase,
+  days: number,
+  limit?: number,
+): Promise<Resource[]> => {
+  const result = await db.getAllAsync<DB_Resource & DB_Product>(
+    `SELECT ${RESOURCE_COLUMNS}
+    FROM resources r
+    JOIN products p ON r.id_product = p.id
+    WHERE r.expiration <= date('now', 'localtime', '+' || ? || ' days')
+    ORDER BY r.expiration ASC, p.name ASC
+    ${limit ? "LIMIT ?" : ""}`,
+    limit ? [days, limit] : [days],
+  );
+  return result.map((r) => dbResToRes(r));
+};
+
+/** Liczba zapasów w każdej lokalizacji (kafelki Pulpitu, zakładki Zapasów). */
+export const fetchPlacementCounts = async (
+  db: SQLiteDatabase,
+): Promise<Record<Placement, number>> => {
+  const rows = await db.getAllAsync<{ placement: Placement; count: number }>(
+    `SELECT placement, COUNT(*) AS count FROM resources GROUP BY placement`,
+  );
+  const byPlacement = Object.fromEntries(
+    Object.keys(placementMap).map((k) => [k, 0]),
+  ) as Record<Placement, number>;
+  rows.forEach((r) => {
+    if (r.placement in byPlacement) byPlacement[r.placement] = r.count;
+  });
+  return byPlacement;
+};
+
+/**
+ * Statystyki do Pulpitu: liczba zapasów po terminie, z terminem w ciągu
+ * `soonDays` dni oraz liczba zapasów w każdej lokalizacji.
+ */
+export const fetchInventoryStats = async (
+  db: SQLiteDatabase,
+  soonDays = 30,
+): Promise<InventoryStats> => {
+  const counts = await db.getFirstAsync<{
+    expired: number | null;
+    expiringSoon: number | null;
+  }>(
+    `SELECT
+      SUM(CASE WHEN expiration < date('now', 'localtime') THEN 1 ELSE 0 END) AS expired,
+      SUM(CASE WHEN expiration >= date('now', 'localtime')
+                AND expiration <= date('now', 'localtime', '+' || ? || ' days')
+          THEN 1 ELSE 0 END) AS expiringSoon
+    FROM resources`,
+    [soonDays],
+  );
+
+  const byPlacement = await fetchPlacementCounts(db);
+
+  return {
+    expired: counts?.expired ?? 0,
+    expiringSoon: counts?.expiringSoon ?? 0,
+    byPlacement,
+  };
 };
 
 // DODANE: Dodawanie zasobu
@@ -99,6 +175,22 @@ export const updateResource = async (
   }
 
   return false;
+};
+
+/**
+ * Zmiana samej ilości (szybka akcja „Zużyj 1” na karcie). Daty się nie
+ * zmieniają, więc powiadomień nie trzeba planować od nowa.
+ */
+export const updateResourceAmount = async (
+  db: SQLiteDatabase,
+  id: number,
+  ammount: number,
+): Promise<boolean> => {
+  const res = await db.runAsync(
+    `UPDATE resources SET ammount = ? WHERE id = ?`,
+    [ammount, id],
+  );
+  return res.changes > 0;
 };
 
 // DODANE: Usuwanie zasobu

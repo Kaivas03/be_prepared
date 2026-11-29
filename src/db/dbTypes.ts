@@ -41,7 +41,26 @@ export type ChecklistProduct = {
 export type Checklist = {
   id: number;
   name: string;
-  products: ChecklistProduct[];
+  description?: string;
+  /** Lokalizacja, z której liczony jest stan pozycji (np. Plecak). */
+  placement: Placement;
+};
+
+export type InventoryStats = {
+  expired: number;
+  expiringSoon: number;
+  byPlacement: Record<Placement, number>;
+};
+
+export type ChecklistWithProgress = Checklist & {
+  total_items: number;
+  fulfilled_items: number;
+};
+
+/** Pozycja checklisty z produktem i aktualnym stanem (ważne zapasy z lokalizacji listy). */
+export type ChecklistItemWithStock = ChecklistProduct & {
+  product: Product;
+  current_stock: number;
 };
 
 // Typy bazy danych
@@ -74,4 +93,6 @@ export type DB_ChecklistProduct = {
 export type DB_Checklist = {
   id: number;
   name: string;
+  description: string | null;
+  placement: Placement | null;
 };

@@ -1,4 +1,6 @@
-import { Button, Modal, StyleSheet, Text, View } from "react-native";
+import { Modal, StyleSheet, Text, View } from "react-native";
+import { makeStyles } from "../../constants/theme";
+import AppButton from "../reusable/AppButton";
 
 type Props = {
   deleteOpen: number | null;
@@ -11,24 +13,30 @@ export default function DeleteModal({
   setDeleteOpen,
   handleDelete,
 }: Props) {
+  const styles = useStyles();
   return (
     <Modal
       visible={deleteOpen !== null}
       animationType="slide"
       transparent={true}
+      onRequestClose={() => setDeleteOpen(null)}
     >
       <View style={styles.modalOverlay}>
         <View style={styles.modalContent}>
           <Text style={styles.modalTitle}>Usuwanie</Text>
-          <Text>
-            Uwaga! Usunięcie może się nie powieść jeśli dany zasób jest używany
-            w checkliście albo jest w zapasach
+          <Text style={styles.body}>
+            Uwaga! Usunięcie może się nie powieść jeśli dany produkt jest
+            używany w checkliście albo jest w zapasach
           </Text>
           <View style={styles.modalButtons}>
-            <Button title="Anuluj" onPress={() => setDeleteOpen(null)} />
-            <Button
+            <AppButton
+              title="Anuluj"
+              variant="secondary"
+              onPress={() => setDeleteOpen(null)}
+            />
+            <AppButton
               title="Usuń"
-              color="red"
+              variant="danger"
               onPress={() => {
                 deleteOpen && handleDelete(deleteOpen);
               }}
@@ -40,30 +48,40 @@ export default function DeleteModal({
   );
 }
 
-const styles = StyleSheet.create({
-  // Modale
-  modalOverlay: {
-    flex: 1,
-    justifyContent: "center",
-    backgroundColor: "rgba(0,0,0,0.5)",
-  },
-  modalContent: {
-    backgroundColor: "white",
-    margin: 20,
-    padding: 20,
-    borderRadius: 12,
-  },
-  modalTitle: { fontSize: 20, fontWeight: "bold", marginBottom: 15 },
-  input: {
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    borderRadius: 8,
-    padding: 10,
-    marginBottom: 10,
-  },
-  modalButtons: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    marginTop: 10,
-  },
-});
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    body: { color: colors.textSecondary, fontSize: 15 },
+    // Modale
+    modalOverlay: {
+      flex: 1,
+      justifyContent: "center",
+      backgroundColor: colors.overlay,
+    },
+    modalContent: {
+      backgroundColor: colors.surface,
+      margin: 20,
+      padding: 20,
+      borderRadius: 12,
+    },
+    modalTitle: {
+      fontSize: 20,
+      fontWeight: "bold",
+      marginBottom: 15,
+      color: colors.text,
+    },
+    input: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 8,
+      padding: 10,
+      marginBottom: 10,
+      color: colors.text,
+      backgroundColor: colors.background,
+    },
+    modalButtons: {
+      flexDirection: "row",
+      gap: 10,
+      marginTop: 10,
+    },
+  }),
+);

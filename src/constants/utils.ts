@@ -12,9 +12,9 @@ export const formatDateToSave = (
   timestamp = false,
 ): string => {
   if (timestamp) {
-    return moment(date).format("yyyy-MM-DDTHH:mm");
+    return moment(date).format("YYYY-MM-DDTHH:mm");
   } else {
-    return moment(date).format("yyyy-MM-DD");
+    return moment(date).format("YYYY-MM-DD");
   }
 };
 
@@ -72,4 +72,30 @@ export const validateNumericInput = (
   }
 
   return { display: cleanText, value: numericValue, isValid: true };
+};
+
+/** Polska odmiana liczebnika: pluralPl(5, "produkt", "produkty", "produktów"). */
+export const pluralPl = (
+  n: number,
+  one: string,
+  few: string,
+  many: string,
+): string => {
+  if (n === 1) return one;
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return many;
+};
+
+/** Liczba dni od dziś do daty `YYYY-MM-DD` (ujemna = po terminie). */
+export const daysUntil = (date: string): number =>
+  moment(date, "YYYY-MM-DD").diff(moment().startOf("day"), "days");
+
+/** Etykieta terminu: „dziś”, „za N dni”, „N dni po terminie”. */
+export const formatDaysLeft = (days: number): string => {
+  if (days === 0) return "dziś";
+  const abs = Math.abs(days);
+  const label = `${abs} ${pluralPl(abs, "dzień", "dni", "dni")}`;
+  return days > 0 ? `za ${label}` : `${label} po terminie`;
 };

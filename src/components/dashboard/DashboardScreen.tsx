@@ -1,84 +1,347 @@
+import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import React, { useState } from "react";
-import { FlatList, StyleSheet, Text, View } from "react-native";
+import React, { useCallback, useState } from "react";
+import {
+  Alert,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import EmptyState from "../reusable/EmptyState";
+import ProgressBar from "../reusable/ProgressBar";
+import {
+  makeStyles,
+  radius,
+  spacing,
+  ThemeColors,
+  useTheme,
+} from "../../constants/theme";
+import {
+  daysUntil,
+  formatDaysLeft,
+  parseDate,
+  pluralPl,
+} from "../../constants/utils";
+import { fetchChecklistsWithProgress } from "../../db/checklistService";
+import {
+  ChecklistWithProgress,
+  InventoryStats,
+  Placement,
+  placementMap,
+  Resource,
+} from "../../db/dbTypes";
+import {
+  fetchExpiringResources,
+  fetchInventoryStats,
+} from "../../db/resourceService";
+
+const SOON_DAYS = 30;
+const EXPIRING_LIMIT = 10;
+
+const products = (n: number) =>
+  `${n} ${pluralPl(n, "produkt", "produkty", "produktów")}`;
+
+const expiryColor = (days: number, colors: ThemeColors) =>
+  days < 0
+    ? colors.danger
+    : days <= SOON_DAYS
+      ? colors.warning
+      : colors.textMuted;
 
 export default function DashboardScreen() {
   const db = useSQLiteContext();
-  const [expiringItems, setExpiringItems] = useState<any[]>([]);
+  const router = useRouter();
+  const styles = useStyles();
+  const { colors } = useTheme();
 
-  // const fetchDashboardData = async () => {
-  //   // Pobieramy 5 produktów z najkrótszą datą ważności (które nie są puste)
-  //   const query = `
-  //     SELECT p.name, i.quantity, i.expiry_date
-  //     FROM inventory i
-  //     JOIN products p ON i.product_id = p.id
-  //     WHERE i.expiry_date IS NOT NULL
-  //     ORDER BY i.expiry_date ASC
-  //     LIMIT 5
-  //   `;
-  //   const result = await db.getAllAsync(query);
-  //   setExpiringItems(result);
-  // };
+  const [stats, setStats] = useState<InventoryStats | null>(null);
+  const [expiring, setExpiring] = useState<Resource[]>([]);
+  const [checklists, setChecklists] = useState<ChecklistWithProgress[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
 
-  // // Ładujemy dane przy starcie komponentu
-  // React.useEffect(() => {
-  //   fetchDashboardData();
-  // }, []);
+  const reload = useCallback(async () => {
+    try {
+      const [s, e, c] = await Promise.all([
+        fetchInventoryStats(db, SOON_DAYS),
+        fetchExpiringResources(db, SOON_DAYS, EXPIRING_LIMIT),
+        fetchChecklistsWithProgress(db),
+      ]);
+      setStats(s);
+      setExpiring(e);
+      setChecklists(c);
+    } catch {
+      Alert.alert("Błąd", "Nie udało się wczytać danych pulpitu.");
+    }
+  }, [db]);
+
+  useFocusEffect(
+    useCallback(() => {
+      reload();
+    }, [reload]),
+  );
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await reload();
+    setRefreshing(false);
+  };
+
+  const openInventory = (placement: Placement) =>
+    router.push({ pathname: "/inventory", params: { placement } });
+
+  const total = stats
+    ? Object.values(stats.byPlacement).reduce((a, b) => a + b, 0)
+    : 0;
+
+  // Karta statusu
+  let status: {
+    color: string;
+    icon: React.ComponentProps<typeof Ionicons>["name"];
+    title: string;
+    text?: string;
+  } | null = null;
+  if (stats) {
+    if (stats.expired > 0) {
+      status = {
+        color: colors.danger,
+        icon: "alert-circle",
+        title: `${products(stats.expired)} po terminie`,
+        text:
+          stats.expiringSoon > 0
+            ? `${products(stats.expiringSoon)} traci ważność w ciągu ${SOON_DAYS} dni`
+            : undefined,
+      };
+    } else if (stats.expiringSoon > 0) {
+      status = {
+        color: colors.warning,
+        icon: "time",
+        title: `${products(stats.expiringSoon)} traci ważność w ciągu ${SOON_DAYS} dni`,
+      };
+    } else {
+      status = {
+        color: colors.success,
+        icon: "checkmark-circle",
+        title: "Wszystko aktualne",
+        text:
+          total > 0
+            ? `Żaden zapas nie traci ważności w ciągu ${SOON_DAYS} dni.`
+            : "Nie masz jeszcze żadnych zapasów.",
+      };
+    }
+  }
 
   return (
-    <View style={styles.container}>
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Status Zapasów</Text>
-        <Text style={styles.cardText}>Wszystkie produkty są aktualne.</Text>
-        {/* Tutaj w przyszłości dodamy logikę liczenia % uzupełnienia checklist */}
-      </View>
-
-      <Text style={styles.sectionTitle}>Zbliżający się termin ważności:</Text>
-
-      <FlatList
-        data={expiringItems}
-        keyExtractor={(item, index) => index.toString()}
-        renderItem={({ item }) => (
-          <View style={styles.itemRow}>
-            <Text style={styles.itemName}>
-              {item.name} ({item.quantity} szt.)
-            </Text>
-            <Text style={styles.itemDate}>{item.expiry_date}</Text>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          tintColor={colors.primary}
+          colors={[colors.primary]}
+        />
+      }
+    >
+      {status && (
+        <View style={[styles.card, { borderLeftColor: status.color }]}>
+          <Ionicons name={status.icon} size={32} color={status.color} />
+          <View style={styles.cardBody}>
+            <Text style={styles.cardTitle}>{status.title}</Text>
+            {status.text ? (
+              <Text style={styles.cardText}>{status.text}</Text>
+            ) : null}
           </View>
-        )}
-        ListEmptyComponent={
-          <Text style={styles.emptyText}>Brak produktów z datą ważności.</Text>
-        }
-      />
-    </View>
+        </View>
+      )}
+
+      {stats && (
+        <View style={styles.tiles}>
+          {(Object.keys(placementMap) as Placement[]).map((p) => (
+            <Pressable
+              key={p}
+              style={styles.tile}
+              onPress={() => openInventory(p)}
+              accessibilityRole="button"
+            >
+              <Text style={styles.tileCount}>{stats.byPlacement[p]}</Text>
+              <Text style={styles.tileLabel} numberOfLines={2}>
+                {placementMap[p]}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+
+      <Text style={styles.sectionTitle}>Kończy się ważność</Text>
+      {expiring.length === 0
+        ? stats && (
+            <EmptyState
+              icon={total > 0 ? "checkmark-done-outline" : "cube-outline"}
+              text={
+                total > 0
+                  ? `Brak zapasów z terminem w ciągu ${SOON_DAYS} dni.`
+                  : "Brak zapasów."
+              }
+              actionLabel={total > 0 ? undefined : "Dodaj zapas"}
+              onAction={
+                total > 0 ? undefined : () => openInventory("WAREHOUSE")
+              }
+            />
+          )
+        : expiring.map((item) => {
+            const days = daysUntil(item.expiration);
+            const color = expiryColor(days, colors);
+            const unit = item.product.size
+              ? ` × ${item.product.size}${item.product.unit ? ` ${item.product.unit}` : ""}`
+              : item.product.unit
+                ? ` ${item.product.unit}`
+                : " szt.";
+            return (
+              <Pressable
+                key={item.id}
+                style={styles.itemRow}
+                onPress={() => openInventory(item.placement)}
+              >
+                <View style={styles.itemMain}>
+                  <Text style={styles.itemName} numberOfLines={1}>
+                    {item.product.name}
+                  </Text>
+                  <Text style={styles.itemMeta} numberOfLines={1}>
+                    {item.ammount}
+                    {unit} · {placementMap[item.placement] ?? item.placement}
+                  </Text>
+                </View>
+                <View style={styles.itemRight}>
+                  <Text style={[styles.itemDays, { color }]}>
+                    {formatDaysLeft(days)}
+                  </Text>
+                  <Text style={styles.itemDate}>
+                    {parseDate(item.expiration)}
+                  </Text>
+                </View>
+              </Pressable>
+            );
+          })}
+
+      <Text style={[styles.sectionTitle, styles.sectionSpacing]}>
+        Gotowość checklist
+      </Text>
+      {checklists.length === 0 ? (
+        <Text style={styles.mutedText}>Nie masz jeszcze checklist.</Text>
+      ) : (
+        checklists.map((c) => {
+          const progress =
+            c.total_items > 0 ? c.fulfilled_items / c.total_items : 0;
+          const done = c.total_items > 0 && c.fulfilled_items >= c.total_items;
+          return (
+            <Pressable
+              key={c.id}
+              style={styles.checklistRow}
+              onPress={() =>
+                router.push({
+                  pathname: "/checklist/[id]",
+                  params: { id: c.id.toString() },
+                })
+              }
+            >
+              <View style={styles.checklistHeader}>
+                <Text style={styles.itemName} numberOfLines={1}>
+                  {c.name}
+                </Text>
+                <Text style={styles.itemMeta}>
+                  {c.fulfilled_items}/{c.total_items}
+                </Text>
+              </View>
+              <ProgressBar
+                value={progress}
+                color={done ? colors.success : colors.primary}
+              />
+            </Pressable>
+          );
+        })
+      )}
+    </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20, backgroundColor: "#F5F7FA" },
-  card: {
-    backgroundColor: "#48BB78",
-    padding: 20,
-    borderRadius: 12,
-    marginBottom: 20,
-  },
-  cardTitle: { color: "white", fontSize: 18, fontWeight: "bold" },
-  cardText: { color: "white", marginTop: 5 },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: "bold",
-    color: "#2D3748",
-    marginBottom: 10,
-  },
-  itemRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    backgroundColor: "white",
-    padding: 15,
-    borderRadius: 8,
-    marginBottom: 8,
-  },
-  itemName: { fontSize: 16, color: "#2D3748" },
-  itemDate: { fontSize: 14, color: "#E53E3E", fontWeight: "bold" },
-  emptyText: { color: "#A0AEC0", textAlign: "center", marginTop: 20 },
-});
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    content: { padding: spacing.xl, paddingBottom: spacing.xxl * 2 },
+    card: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.surface,
+      padding: spacing.lg,
+      borderRadius: radius.md,
+      borderLeftWidth: 6,
+      marginBottom: spacing.lg,
+    },
+    cardBody: { flex: 1, marginLeft: spacing.md },
+    cardTitle: { color: colors.text, fontSize: 17, fontWeight: "bold" },
+    cardText: { color: colors.textSecondary, marginTop: spacing.xs },
+    tiles: {
+      flexDirection: "row",
+      gap: spacing.sm,
+      marginBottom: spacing.xl,
+    },
+    tile: {
+      flex: 1,
+      backgroundColor: colors.surface,
+      borderRadius: radius.md,
+      padding: spacing.md,
+      alignItems: "center",
+    },
+    tileCount: { color: colors.text, fontSize: 22, fontWeight: "bold" },
+    tileLabel: {
+      color: colors.textMuted,
+      fontSize: 12,
+      textAlign: "center",
+      marginTop: spacing.xs,
+    },
+    sectionTitle: {
+      fontSize: 18,
+      fontWeight: "bold",
+      color: colors.text,
+      marginBottom: spacing.sm,
+    },
+    sectionSpacing: { marginTop: spacing.xl },
+    itemRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.surface,
+      padding: spacing.md,
+      borderRadius: radius.sm,
+      marginBottom: spacing.sm,
+    },
+    itemMain: { flex: 1, marginRight: spacing.sm },
+    itemName: {
+      fontSize: 16,
+      color: colors.text,
+      fontWeight: "600",
+      flexShrink: 1,
+    },
+    itemMeta: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
+    itemRight: { alignItems: "flex-end" },
+    itemDays: { fontSize: 14, fontWeight: "bold" },
+    itemDate: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
+    checklistRow: {
+      backgroundColor: colors.surface,
+      padding: spacing.md,
+      borderRadius: radius.sm,
+      marginBottom: spacing.sm,
+    },
+    checklistHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: spacing.sm,
+    },
+    mutedText: { color: colors.textMuted },
+  }),
+);

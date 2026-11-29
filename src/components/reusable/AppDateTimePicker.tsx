@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { makeStyles, useTheme } from "../../constants/theme";
 import { parseDate, parseTimeStamp } from "../../constants/utils";
 
 interface Props {
@@ -25,6 +26,8 @@ export default function AppDateTimePicker({
   mode,
   label,
 }: Props) {
+  const styles = useStyles();
+  const { colors, isDark } = useTheme();
   const [show, setShow] = useState(false);
   const [internalMode, setInternalMode] = useState<"date" | "time">(
     mode === "datetime" ? "date" : mode,
@@ -77,7 +80,7 @@ export default function AppDateTimePicker({
         <Ionicons
           name={mode === "time" ? "time-outline" : "calendar-outline"}
           size={20}
-          color="#4A5568"
+          color={colors.textSecondary}
         />
         <Text style={styles.text}>{getDisplayText()}</Text>
       </TouchableOpacity>
@@ -89,34 +92,37 @@ export default function AppDateTimePicker({
           is24Hour={true}
           display={Platform.OS === "ios" ? "spinner" : "default"}
           onChange={onPickerChange}
+          themeVariant={isDark ? "dark" : "light"}
         />
       )}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    marginBottom: 15,
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#4A5568",
-    marginBottom: 6,
-  },
-  pickerTrigger: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#F7FAFC",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    borderRadius: 8,
-    padding: 12,
-    gap: 10,
-  },
-  text: {
-    fontSize: 16,
-    color: "#2D3748",
-  },
-});
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    container: {
+      marginBottom: 15,
+    },
+    label: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: colors.textSecondary,
+      marginBottom: 6,
+    },
+    pickerTrigger: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.background,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 8,
+      padding: 12,
+      gap: 10,
+    },
+    text: {
+      fontSize: 16,
+      color: colors.text,
+    },
+  }),
+);

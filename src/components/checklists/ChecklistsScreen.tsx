@@ -1,253 +1,269 @@
+import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
-  Button,
+  Alert,
   FlatList,
-  Modal,
+  Pressable,
+  RefreshControl,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import { makeStyles, radius, spacing, useTheme } from "../../constants/theme";
+import { Checklist, ChecklistWithProgress, placementMap } from "../../db/dbTypes";
+import {
+  addChecklist,
+  deleteChecklist,
+  duplicateChecklist,
+  fetchChecklistsWithProgress,
+  updateChecklist,
+} from "../../db/checklistService";
+import AppButton from "../reusable/AppButton";
+import AppModal from "../reusable/AppModal";
+import EmptyState from "../reusable/EmptyState";
+import Fab from "../reusable/Fab";
+import ProgressBar from "../reusable/ProgressBar";
+import ChecklistFormModal from "./ChecklistFormModal";
 
 export default function ChecklistsScreen() {
   const db = useSQLiteContext();
-  const [checklists, setChecklists] = useState<any[]>([]);
-  const [selectedChecklist, setSelectedChecklist] = useState<any | null>(null);
-  const [checklistItems, setChecklistItems] = useState<any[]>([]);
+  const router = useRouter();
+  const styles = useStyles();
+  const { colors } = useTheme();
 
-  // Modal nowej listy
-  const [isAddingList, setIsAddingList] = useState(false);
-  const [newListName, setNewListName] = useState("");
+  const [checklists, setChecklists] = useState<ChecklistWithProgress[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
+  // undefined = zamknięty, null = nowa lista, obiekt = edycja
+  const [form, setForm] = useState<Checklist | null | undefined>(undefined);
+  // Menu akcji karty (⋯ lub przytrzymanie)
+  const [menuFor, setMenuFor] = useState<ChecklistWithProgress | null>(null);
 
-  // const fetchChecklists = async () => {
-  //   const result = await db.getAllAsync("SELECT * FROM checklists");
-  //   setChecklists(result);
-  // };
+  const reload = useCallback(async () => {
+    try {
+      setChecklists(await fetchChecklistsWithProgress(db));
+    } catch {
+      Alert.alert("Błąd", "Nie udało się wczytać checklist.");
+    }
+  }, [db]);
 
-  // useEffect(() => {
-  //   fetchChecklists();
-  // }, []);
+  // Odświeżanie przy każdym wejściu na zakładkę (zapasy mogły się zmienić)
+  useFocusEffect(
+    useCallback(() => {
+      reload();
+    }, [reload]),
+  );
 
-  // // Funkcja pobierająca szczegóły wybranej listy z wyliczeniem postępu
-  // const openChecklist = async (checklist: any) => {
-  //   setSelectedChecklist(checklist);
-  //   const query = `
-  //     SELECT
-  //       p.name,
-  //       ci.target_quantity,
-  //       COALESCE((SELECT SUM(quantity) FROM inventory WHERE product_id = p.id), 0) as current_quantity
-  //     FROM checklist_items ci
-  //     JOIN products p ON ci.product_id = p.id
-  //     WHERE ci.checklist_id = ?
-  //   `;
-  //   const items = await db.getAllAsync(query, [checklist.id]);
-  //   setChecklistItems(items);
-  // };
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await reload();
+    setRefreshing(false);
+  };
 
-  // const handleCreateList = async () => {
-  //   if (!newListName) return;
-  //   await db.runAsync("INSERT INTO checklists (name) VALUES (?)", [
-  //     newListName,
-  //   ]);
-  //   setNewListName("");
-  //   setIsAddingList(false);
-  //   fetchChecklists();
-  // };
+  const handleSave = async (c: Omit<Checklist, "id"> & { id?: number }) => {
+    try {
+      if (c.id) {
+        await updateChecklist(db, { ...c, id: c.id });
+      } else {
+        await addChecklist(db, c);
+      }
+      setForm(undefined);
+      reload();
+    } catch {
+      Alert.alert("Błąd", "Nie udało się zapisać checklisty.");
+    }
+  };
 
-  // // Dodanie przykładowych danych do checklisty (ukryte pod przyciskiem dla Ciebie do testów)
-  // const addSampleDataToCurrentList = async () => {
-  //   if (!selectedChecklist) return;
-  //   // Przypisujemy Fasolę (id:1) i Wodę (id:2) do tej checklisty
-  //   await db.runAsync(
-  //     "INSERT OR IGNORE INTO checklist_items (checklist_id, product_id, target_quantity) VALUES (?, ?, ?)",
-  //     [selectedChecklist.id, 1, 15],
-  //   );
-  //   await db.runAsync(
-  //     "INSERT OR IGNORE INTO checklist_items (checklist_id, product_id, target_quantity) VALUES (?, ?, ?)",
-  //     [selectedChecklist.id, 2, 6],
-  //   );
-  //   openChecklist(selectedChecklist); // Odśwież
-  // };
+  const handleDuplicate = async (c: Checklist) => {
+    setMenuFor(null);
+    try {
+      await duplicateChecklist(db, c.id);
+      reload();
+    } catch {
+      Alert.alert("Błąd", "Nie udało się zduplikować checklisty.");
+    }
+  };
+
+  const handleDelete = (c: Checklist) => {
+    setMenuFor(null);
+    Alert.alert("Usuń", `Czy na pewno chcesz usunąć listę „${c.name}”?`, [
+      { text: "Anuluj", style: "cancel" },
+      {
+        text: "Usuń",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            await deleteChecklist(db, c.id);
+            reload();
+          } catch {
+            Alert.alert("Błąd", "Nie udało się usunąć checklisty.");
+          }
+        },
+      },
+    ]);
+  };
+
+  const renderCard = ({ item }: { item: ChecklistWithProgress }) => {
+    const progress =
+      item.total_items > 0 ? item.fulfilled_items / item.total_items : 0;
+    const done = item.total_items > 0 && progress >= 1;
+
+    return (
+      <Pressable
+        style={styles.card}
+        onPress={() =>
+          router.push({
+            pathname: "/checklist/[id]",
+            params: { id: item.id.toString() },
+          })
+        }
+        onLongPress={() => setMenuFor(item)}
+      >
+        <View style={styles.cardHeader}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.cardTitle}>{item.name}</Text>
+            <Text style={styles.cardPlacement}>
+              {placementMap[item.placement]}
+            </Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => setMenuFor(item)}
+            hitSlop={10}
+            accessibilityLabel="Więcej akcji"
+          >
+            <Ionicons
+              name="ellipsis-horizontal"
+              size={22}
+              color={colors.textSecondary}
+            />
+          </TouchableOpacity>
+        </View>
+        {item.description ? (
+          <Text style={styles.cardSubtitle} numberOfLines={2}>
+            {item.description}
+          </Text>
+        ) : null}
+        <ProgressBar
+          value={progress}
+          color={done ? colors.success : colors.primary}
+          style={styles.progress}
+        />
+        <Text style={styles.progressText}>
+          {item.total_items === 0
+            ? "Brak pozycji"
+            : `${Math.round(progress * 100)}% (${item.fulfilled_items}/${item.total_items})`}
+        </Text>
+      </Pressable>
+    );
+  };
 
   return (
     <View style={styles.container}>
-      {/* Lista Checklist */}
       <FlatList
         data={checklists}
         keyExtractor={(item) => item.id.toString()}
-        renderItem={({ item }) => (
-          <TouchableOpacity
-            style={styles.card}
-            // onPress={() => openChecklist(item)}
-          >
-            <Text style={styles.cardTitle}>{item.name}</Text>
-            <Text style={styles.cardSubtitle}>
-              Kliknij, aby zobaczyć szczegóły
-            </Text>
-          </TouchableOpacity>
-        )}
+        renderItem={renderCard}
+        contentContainerStyle={styles.list}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }
         ListEmptyComponent={
-          // <Text style={styles.emptyText}>Brak checklist. Utwórz pierwszą!</Text>
-          <Text style={styles.emptyText}>W trakcie tworzenia</Text>
+          <EmptyState
+            icon="list-outline"
+            text="Nie masz jeszcze checklist."
+            actionLabel="Utwórz pierwszą checklistę"
+            onAction={() => setForm(null)}
+          />
         }
       />
 
-      <TouchableOpacity
-        disabled
-        style={styles.fab}
-        onPress={() => setIsAddingList(true)}
+      <Fab onPress={() => setForm(null)} />
+
+      <ChecklistFormModal
+        visible={form !== undefined}
+        onClose={() => setForm(undefined)}
+        checklist={form ?? null}
+        onSave={handleSave}
+      />
+
+      <AppModal
+        visible={menuFor !== null}
+        onClose={() => setMenuFor(null)}
+        title={menuFor?.name ?? ""}
       >
-        <Text style={styles.fabText}>+</Text>
-      </TouchableOpacity>
-
-      {/* Modal - Tworzenie nowej listy */}
-      <Modal visible={isAddingList} animationType="slide" transparent={true}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Nowa Checklista</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Nazwa (np. Plecak ewakuacyjny)"
-              value={newListName}
-              onChangeText={setNewListName}
+        {menuFor && (
+          <View style={styles.menu}>
+            <AppButton
+              variant="secondary"
+              icon="create-outline"
+              title="Edytuj"
+              style={styles.menuButton}
+              onPress={() => {
+                setForm(menuFor);
+                setMenuFor(null);
+              }}
             />
-            <View style={styles.modalButtons}>
-              <Button
-                title="Anuluj"
-                color="red"
-                onPress={() => setIsAddingList(false)}
-              />
-              {/* <Button title="Utwórz" onPress={handleCreateList} /> */}
-            </View>
+            <AppButton
+              variant="secondary"
+              icon="copy-outline"
+              title="Duplikuj"
+              style={styles.menuButton}
+              onPress={() => handleDuplicate(menuFor)}
+            />
+            <AppButton
+              variant="danger"
+              icon="trash-outline"
+              title="Usuń"
+              style={styles.menuButton}
+              onPress={() => handleDelete(menuFor)}
+            />
+            <AppButton
+              variant="secondary"
+              title="Anuluj"
+              style={styles.menuButton}
+              onPress={() => setMenuFor(null)}
+            />
           </View>
-        </View>
-      </Modal>
-
-      {/* Modal - Szczegóły Checklisty */}
-      <Modal visible={selectedChecklist !== null} animationType="slide">
-        <View style={styles.detailsContainer}>
-          <Text style={styles.detailsTitle}>{selectedChecklist?.name}</Text>
-
-          <Button
-            title="Dodaj testowe wymagania"
-            // onPress={addSampleDataToCurrentList}
-          />
-
-          <FlatList
-            data={checklistItems}
-            keyExtractor={(item, index) => index.toString()}
-            style={{ marginTop: 20 }}
-            renderItem={({ item }) => {
-              const isFulfilled = item.current_quantity >= item.target_quantity;
-              return (
-                <View style={styles.itemRow}>
-                  <Text
-                    style={[
-                      styles.itemName,
-                      isFulfilled && styles.itemFulfilled,
-                    ]}
-                  >
-                    {item.name}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.itemProgress,
-                      isFulfilled && styles.itemProgressFulfilled,
-                    ]}
-                  >
-                    {item.current_quantity} / {item.target_quantity} szt.
-                  </Text>
-                </View>
-              );
-            }}
-            ListEmptyComponent={
-              <Text style={styles.emptyText}>Lista jest pusta.</Text>
-            }
-          />
-          <Button title="Zamknij" onPress={() => setSelectedChecklist(null)} />
-        </View>
-      </Modal>
+        )}
+      </AppModal>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F5F7FA", padding: 15 },
-  card: {
-    backgroundColor: "#FFFFFF",
-    padding: 20,
-    borderRadius: 12,
-    marginBottom: 15,
-    elevation: 2,
-  },
-  cardTitle: { fontSize: 18, fontWeight: "bold", color: "#2D3748" },
-  cardSubtitle: { fontSize: 14, color: "#A0AEC0", marginTop: 5 },
-  emptyText: { textAlign: "center", color: "#A0AEC0", marginTop: 40 },
-  fab: {
-    position: "absolute",
-    bottom: 20,
-    right: 20,
-    backgroundColor: "#2B6CB0",
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    justifyContent: "center",
-    alignItems: "center",
-    elevation: 5,
-  },
-  fabText: { color: "white", fontSize: 30, fontWeight: "bold" },
-
-  // Modale
-  modalOverlay: {
-    flex: 1,
-    justifyContent: "center",
-    backgroundColor: "rgba(0,0,0,0.5)",
-  },
-  modalContent: {
-    backgroundColor: "white",
-    margin: 20,
-    padding: 20,
-    borderRadius: 12,
-  },
-  modalTitle: { fontSize: 20, fontWeight: "bold", marginBottom: 15 },
-  input: {
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    borderRadius: 8,
-    padding: 10,
-    marginBottom: 10,
-  },
-  modalButtons: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    marginTop: 10,
-  },
-
-  // Szczegóły
-  detailsContainer: {
-    flex: 1,
-    padding: 20,
-    backgroundColor: "#FFFFFF",
-    paddingTop: 50,
-  },
-  detailsTitle: {
-    fontSize: 24,
-    fontWeight: "bold",
-    color: "#2D3748",
-    marginBottom: 20,
-    textAlign: "center",
-  },
-  itemRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    padding: 15,
-    borderBottomWidth: 1,
-    borderBottomColor: "#E2E8F0",
-  },
-  itemName: { fontSize: 16, color: "#2D3748" },
-  itemFulfilled: { color: "#48BB78", textDecorationLine: "line-through" },
-  itemProgress: { fontSize: 16, fontWeight: "bold", color: "#E53E3E" },
-  itemProgressFulfilled: { color: "#48BB78" },
-});
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    list: { padding: spacing.lg, paddingBottom: 100 },
+    card: {
+      backgroundColor: colors.surface,
+      padding: spacing.lg,
+      borderRadius: radius.md,
+      marginBottom: spacing.md,
+      shadowColor: colors.shadow,
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.1,
+      shadowRadius: 3,
+      elevation: 3,
+    },
+    cardHeader: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
+    cardTitle: { fontSize: 18, fontWeight: "700", color: colors.text },
+    cardPlacement: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.textMuted,
+      marginTop: 2,
+    },
+    cardSubtitle: { fontSize: 13, color: colors.textSecondary, marginTop: 6 },
+    progress: { marginTop: spacing.md },
+    progressText: {
+      fontSize: 11,
+      color: colors.textMuted,
+      marginTop: 4,
+      fontWeight: "600",
+    },
+    menu: { gap: spacing.sm },
+    menuButton: { flex: 0 },
+  }),
+);

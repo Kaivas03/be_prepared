@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs><mask id="g" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+    <rect width="1024" height="1024" fill="#000"/>
+    <g transform="translate(512 512) scale(1.12) translate(-512 -481)">
+  <g fill="#fff">
+    <rect x="332" y="300" width="360" height="460" rx="96"/>
+    <rect x="272" y="540" width="46" height="170" rx="23"/>
+    <rect x="706" y="540" width="46" height="170" rx="23"/>
+    <path d="M452 318 V282 A60 60 0 0 1 572 282 V318" fill="none" stroke="#fff" stroke-width="40" stroke-linecap="round"/>
+  </g>
+  <g fill="#000">
+    <path d="M332 436 Q512 500 692 436" fill="none" stroke="#000" stroke-width="28"/>
+    <rect x="402" y="560" width="220" height="150" rx="32" fill="none" stroke="#000" stroke-width="28"/>
+    <rect x="498" y="592" width="28" height="86" rx="4"/>
+    <rect x="469" y="621" width="86" height="28" rx="4"/>
+  </g></g>
+  </mask></defs>
+  <rect width="1024" height="1024" fill="#111111"/>
+  <rect width="1024" height="1024" fill="#FFFFFF" mask="url(#g)"/>
+</svg>

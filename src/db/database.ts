@@ -66,5 +66,26 @@ export async function initializeDatabase(db: SQLiteDatabase) {
     currentVersion = 2;
   }
 
+  if (currentVersion < 3) {
+    // Checklisty: opis + własna lokalizacja (stan liczony z zapasów tej lokalizacji).
+    // Istniejące listy dostają najczęstszą lokalizację swoich pozycji (albo WAREHOUSE).
+    await db.withTransactionAsync(async () => {
+      await db.execAsync(`ALTER TABLE checklists ADD COLUMN description TEXT;`);
+      await db.execAsync(`ALTER TABLE checklists ADD COLUMN placement TEXT;`);
+      await db.execAsync(`
+        UPDATE checklists SET placement = COALESCE(
+          (SELECT ci.placement FROM checklist_items ci
+           WHERE ci.id_checklist = checklists.id
+           GROUP BY ci.placement
+           ORDER BY COUNT(*) DESC
+           LIMIT 1),
+          'WAREHOUSE'
+        );
+      `);
+      await db.execAsync(`PRAGMA user_version = 3;`);
+    });
+    currentVersion = 3;
+  }
+
   // console.log(`Wersja bazy ${currentVersion}`);
 }

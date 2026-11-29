@@ -1,61 +1,234 @@
+import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import React, { useEffect, useState } from "react";
+import Storage from "expo-sqlite/kv-store";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Alert,
   FlatList,
-  Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import { makeStyles, radius, spacing, useTheme } from "../../constants/theme";
 import { placement, Placement, placementMap, Resource } from "../../db/dbTypes";
 import {
   addResource,
   deleteResource,
+  fetchPlacementCounts,
   fetchResources,
   updateResource,
+  updateResourceAmount,
 } from "../../db/resourceService";
-import AddItemModal from "./AddItemModal";
-import EditItemModal from "./EditItemModal";
+import EmptyState from "../reusable/EmptyState";
+import Fab from "../reusable/Fab";
+import { ResourceCard, ResourceGroupCard } from "./ResourceCard";
+import ResourceModal from "./ResourceModal";
+
+// Preferencja widoku (lista / grupowanie) – wygoda, nie dane, więc kv-store
+const GROUPED_KEY = "inventoryGrouped";
+const readGrouped = (): boolean => {
+  try {
+    return Storage.getItemSync(GROUPED_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+
+/** Wiersz listy: pojedynczy zapas albo grupa partii jednego produktu. */
+type Row =
+  | { kind: "single"; key: string; item: Resource }
+  | { kind: "group"; key: string; productId: number; batches: Resource[] };
+
+/** Grupowanie po produkcie z zachowaniem kolejności (od najbliższego terminu). */
+const groupByProduct = (items: Resource[]): Row[] => {
+  const groups = new Map<number, Resource[]>();
+  items.forEach((r) => {
+    const list = groups.get(r.product.id);
+    if (list) list.push(r);
+    else groups.set(r.product.id, [r]);
+  });
+  return [...groups.entries()].map(([productId, batches]) =>
+    batches.length === 1
+      ? { kind: "single", key: `r${batches[0].id}`, item: batches[0] }
+      : { kind: "group", key: `p${productId}`, productId, batches },
+  );
+};
+
+const emptyCounts = () =>
+  Object.fromEntries(Object.keys(placementMap).map((k) => [k, 0])) as Record<
+    Placement,
+    number
+  >;
 
 export default function InventoryScreen() {
   const db = useSQLiteContext();
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [items, setItems] = useState<Resource[]>([]);
+  const [counts, setCounts] = useState<Record<Placement, number>>(emptyCounts);
+  const [refreshing, setRefreshing] = useState(false);
+  const [query, setQuery] = useState("");
+  const [grouped, setGrouped] = useState<boolean>(readGrouped);
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [activeCategory, setActiveCategory] = useState<Placement>(
     Object.keys(placementMap).at(0) as Placement,
   );
-  const [modalVisible, setModalVisible] = useState(false);
-  const [editVisible, setEditVisible] = useState<Resource | null>(null);
 
+  // Parametr trasy `placement` (np. z Pulpitu) ustawia aktywną kategorię
+  const router = useRouter();
+  const params = useLocalSearchParams<{ placement?: string }>();
   useEffect(() => {
-    fetchResources(db, (p) => setItems(p), activeCategory);
-  }, [activeCategory]);
+    const p = params.placement;
+    if (p && p in placementMap) {
+      setActiveCategory(p as Placement);
+      router.setParams({ placement: undefined }); // kolejne przejście z tym samym parametrem też zadziała
+    }
+  }, [params.placement, router]);
 
-  const handleAdd = async (r: Omit<Resource, "id">, onSuccess: () => void) => {
-    const ok = await addResource(db, r);
-    if (ok) {
-      setModalVisible(false);
-      onSuccess();
-      fetchResources(db, (p) => setItems(p), activeCategory);
+  // Stan modala (null = zamknięty, 'new' = dodawanie, obiekt = edycja)
+  const [modalState, setModalState] = useState<Resource | "new" | null>(null);
+
+  const reload = useCallback(async () => {
+    try {
+      const [, c] = await Promise.all([
+        fetchResources(db, (p) => setItems(p), activeCategory),
+        fetchPlacementCounts(db),
+      ]);
+      setCounts(c);
+    } catch {
+      Alert.alert("Błąd", "Nie udało się wczytać zapasów.");
+    }
+  }, [db, activeCategory]);
+
+  // Odświeżanie przy wejściu na zakładkę i przy zmianie kategorii
+  useFocusEffect(
+    useCallback(() => {
+      reload();
+    }, [reload]),
+  );
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await reload();
+    setRefreshing(false);
+  };
+
+  const toggleGrouped = () => {
+    const next = !grouped;
+    setGrouped(next);
+    try {
+      Storage.setItemSync(GROUPED_KEY, next ? "1" : "0");
+    } catch {
+      // brak zapisu = wybór obowiązuje do restartu
+    }
+  };
+
+  const toggleExpanded = (productId: number) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(productId)) next.delete(productId);
+      else next.add(productId);
+      return next;
+    });
+
+  // Wyszukiwanie lokalne – lista kategorii jest już w pamięci
+  const rows = useMemo<Row[]>(() => {
+    const q = query.trim().toLocaleLowerCase("pl");
+    const filtered = q
+      ? items.filter((r) =>
+          r.product.name.toLocaleLowerCase("pl").includes(q),
+        )
+      : items;
+    return grouped
+      ? groupByProduct(filtered)
+      : filtered.map((item) => ({ kind: "single", key: `r${item.id}`, item }));
+  }, [items, query, grouped]);
+
+  const handleAdd = async (r: Omit<Resource, "id">) => {
+    try {
+      const ok = await addResource(db, r);
+      if (ok) {
+        setModalState(null);
+        reload();
+      }
+    } catch {
+      Alert.alert("Błąd", "Nie udało się dodać zapasu.");
     }
   };
 
   const handleEdit = async (r: Resource) => {
-    const ok = await updateResource(db, r);
-    if (ok) {
-      setEditVisible(null);
-      fetchResources(db, (p) => setItems(p), activeCategory);
+    try {
+      const ok = await updateResource(db, r);
+      if (ok) {
+        setModalState(null);
+        reload();
+      }
+    } catch {
+      Alert.alert("Błąd", "Nie udało się zapisać zmian.");
     }
   };
 
-  const handleDel = async (id: number) => {
-    const ok = await deleteResource(db, id);
-    if (ok) {
-      setEditVisible(null);
-      fetchResources(db, (p) => setItems(p), activeCategory);
+  const handleDelete = async (id: number) => {
+    try {
+      const ok = await deleteResource(db, id);
+      if (ok) {
+        setModalState(null);
+        reload();
+      }
+    } catch {
+      Alert.alert("Błąd", "Nie udało się usunąć zapasu.");
     }
   };
+
+  // Szybka akcja „Zużyj 1”; przy ostatniej sztuce pytamy o usunięcie zapasu
+  const handleConsumeOne = (item: Resource) => {
+    if (item.ammount <= 1) {
+      Alert.alert(
+        "Ostatnia sztuka",
+        `Zużyto ostatnią sztukę: ${item.product.name}. Usunąć zapas?`,
+        [
+          { text: "Anuluj", style: "cancel" },
+          {
+            text: "Usuń",
+            style: "destructive",
+            onPress: () => handleDelete(item.id),
+          },
+        ],
+      );
+      return;
+    }
+    const ammount = item.ammount - 1;
+    // Optymistycznie – karta zmienia się od razu, bez czekania na reload
+    setItems((list) =>
+      list.map((r) => (r.id === item.id ? { ...r, ammount } : r)),
+    );
+    updateResourceAmount(db, item.id, ammount).catch(() => {
+      Alert.alert("Błąd", "Nie udało się zmienić ilości.");
+      reload();
+    });
+  };
+
+  const renderRow = ({ item: row }: { item: Row }) =>
+    row.kind === "single" ? (
+      <ResourceCard
+        item={row.item}
+        onPress={setModalState}
+        onConsume={handleConsumeOne}
+      />
+    ) : (
+      <ResourceGroupCard
+        batches={row.batches}
+        expanded={expanded.has(row.productId)}
+        onToggle={() => toggleExpanded(row.productId)}
+        onPress={setModalState}
+        onConsume={handleConsumeOne}
+      />
+    );
 
   return (
     <View style={styles.container}>
@@ -74,119 +247,156 @@ export default function InventoryScreen() {
                   activeCategory === id && styles.activeTabText,
                 ]}
               >
-                {name}
+                {name} ({counts[id as Placement] ?? 0})
               </Text>
             </TouchableOpacity>
           ))}
-          {/* <TouchableOpacity key={"add"} style={[styles.tab]} onPress={() => {}}>
-            <Text style={[styles.tabText]}>{"+ Dodaj kategorie"}</Text>
-          </TouchableOpacity> */}
         </ScrollView>
+
+        {/* Wyszukiwarka w kategorii + przełącznik grupowania */}
+        <View style={styles.toolbar}>
+          <View style={styles.searchBox}>
+            <Ionicons name="search" size={18} color={colors.textMuted} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder={`Szukaj w: ${placementMap[activeCategory]}`}
+              placeholderTextColor={colors.textDisabled}
+              value={query}
+              onChangeText={setQuery}
+              returnKeyType="search"
+              autoCorrect={false}
+            />
+            {query ? (
+              <TouchableOpacity
+                onPress={() => setQuery("")}
+                hitSlop={8}
+                accessibilityLabel="Wyczyść wyszukiwanie"
+              >
+                <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+          <TouchableOpacity
+            style={[styles.groupBtn, grouped && styles.groupBtnActive]}
+            onPress={toggleGrouped}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: grouped }}
+            accessibilityLabel="Grupuj partie tego samego produktu"
+          >
+            <Ionicons
+              name="layers-outline"
+              size={20}
+              color={grouped ? colors.onPrimary : colors.text}
+            />
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Lista */}
       <FlatList
-        data={items}
-        keyExtractor={(item) => item.id.toString()}
-        renderItem={({ item }) => (
-          <Pressable style={styles.card} onPress={() => setEditVisible(item)}>
-            <View style={styles.cardHeader}>
-              <Text style={styles.itemName}>{item.product.name}</Text>
-              <Text style={styles.itemQuantity}>{item.ammount} szt.</Text>
-            </View>
-            <Text style={styles.itemCategory}>{item.placement}</Text>
-            {item.expiration && (
-              <Text style={styles.itemDate}>Ważne do: {item.expiration}</Text>
-            )}
-          </Pressable>
-        )}
+        data={rows}
+        keyExtractor={(row) => row.key}
+        contentContainerStyle={{ paddingBottom: 100 }}
+        keyboardShouldPersistTaps="handled"
+        renderItem={renderRow}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
         ListEmptyComponent={
-          <Text style={styles.emptyText}>Brak zapasów. Dodaj pierwszy!</Text>
+          query.trim() ? (
+            <EmptyState
+              icon="search-outline"
+              text={`Brak zapasów pasujących do „${query.trim()}”.`}
+            />
+          ) : (
+            <EmptyState
+              icon="cube-outline"
+              text={`Brak zapasów w kategorii ${placementMap[activeCategory]}.`}
+              actionLabel="Dodaj zapas"
+              onAction={() => setModalState("new")}
+            />
+          )
         }
       />
 
-      {/* Przycisk dodawania (Floating Action Button) */}
-      <TouchableOpacity
-        style={styles.fab}
-        onPress={() => setModalVisible(true)}
-      >
-        <Text style={styles.fabText}>+</Text>
-      </TouchableOpacity>
+      <Fab onPress={() => setModalState("new")} />
 
-      {/* Modal / Okno Dialogowe do dodawania */}
-      <AddItemModal
-        open={modalVisible}
-        close={() => setModalVisible(false)}
+      <ResourceModal
+        visible={modalState !== null}
+        close={() => setModalState(null)}
         placement={activeCategory}
-        handleAdd={(a, s) => handleAdd(a, s)}
-      />
-      <EditItemModal
-        handleDel={(i) => handleDel(i)}
-        resource={editVisible}
-        open={editVisible !== null}
-        handleEdit={handleEdit}
-        changeResource={(r: Partial<Resource>) => {
-          editVisible && setEditVisible({ ...editVisible, ...r });
-        }}
-        close={() => setEditVisible(null)}
+        onSaveAdd={handleAdd}
+        onDelete={(i) => handleDelete(i)}
+        resource={modalState === "new" ? null : modalState}
+        onSaveEdit={handleEdit}
       />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F5F7FA" },
-  tabsContainer: {
-    paddingVertical: 15,
-    paddingHorizontal: 10,
-    backgroundColor: "#FFFFFF",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E2E8F0",
-  },
-  tab: {
-    paddingHorizontal: 20,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: "#EDF2F7",
-    marginRight: 10,
-  },
-  activeTab: { backgroundColor: "#2B6CB0" },
-  tabText: { color: "#4A5568", fontWeight: "600" },
-  activeTabText: { color: "#FFFFFF" },
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    tabsContainer: {
+      paddingTop: 15,
+      paddingBottom: 10,
+      paddingHorizontal: 10,
+      backgroundColor: colors.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    tab: {
+      paddingHorizontal: 20,
+      paddingVertical: 8,
+      borderRadius: 20,
+      backgroundColor: colors.track,
+      marginRight: 10,
+    },
+    activeTab: { backgroundColor: colors.primary },
+    tabText: { color: colors.textSecondary, fontWeight: "600" },
+    activeTabText: { color: colors.onPrimary },
 
-  fab: {
-    position: "absolute",
-    bottom: 20,
-    right: 20,
-    backgroundColor: "#2B6CB0",
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    justifyContent: "center",
-    alignItems: "center",
-    elevation: 5,
-  },
-  fabText: { color: "white", fontSize: 30, fontWeight: "bold" },
-  card: {
-    backgroundColor: "#FFFFFF",
-    padding: 15,
-    borderRadius: 12,
-    marginHorizontal: 15,
-    marginTop: 10,
-    shadowColor: "#000",
-    shadowOpacity: 0.05,
-    shadowRadius: 5,
-    elevation: 2,
-  },
-  cardHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  itemName: { fontSize: 16, fontWeight: "bold", color: "#2D3748" },
-  itemQuantity: { fontSize: 14, color: "#718096", fontWeight: "bold" },
-  itemCategory: { fontSize: 12, color: "#A0AEC0", marginTop: 2 },
-  itemDate: { fontSize: 12, color: "#E53E3E", marginTop: 4 },
-
-  emptyText: { textAlign: "center", color: "#A0AEC0", marginTop: 40 },
-});
+    toolbar: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm,
+      marginTop: spacing.md,
+    },
+    searchBox: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm,
+      paddingHorizontal: spacing.md,
+      borderRadius: radius.sm,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.background,
+    },
+    searchInput: {
+      flex: 1,
+      paddingVertical: 8,
+      fontSize: 15,
+      color: colors.text,
+    },
+    groupBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: radius.sm,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.track,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    groupBtnActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+  }),
+);
