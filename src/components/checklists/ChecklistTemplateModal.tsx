@@ -19,6 +19,7 @@ import { placementMap } from "../../db/dbTypes";
 import { fetchProductsByName, normalizeName } from "../../db/productService";
 import AppButton from "../reusable/AppButton";
 import AppModal from "../reusable/AppModal";
+import CivilDefenseGuide from "./CivilDefenseGuide";
 
 const MIN_PEOPLE = 1;
 const MAX_PEOPLE = 20;
@@ -80,6 +81,8 @@ export default function ChecklistTemplateModal({
         </>
       }
     >
+      <CivilDefenseGuide />
+
       <View style={styles.templates}>
         {checklistTemplates.map((t) => {
           const active = t.id === selected.id;

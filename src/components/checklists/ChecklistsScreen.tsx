@@ -33,6 +33,7 @@ import EmptyState from "../reusable/EmptyState";
 import Fab from "../reusable/Fab";
 import ProgressBar from "../reusable/ProgressBar";
 import ChecklistFormModal from "./ChecklistFormModal";
+import CivilDefenseGuide from "./CivilDefenseGuide";
 import ChecklistTemplateModal from "./ChecklistTemplateModal";
 
 export default function ChecklistsScreen() {
@@ -203,13 +204,16 @@ export default function ChecklistsScreen() {
           />
         }
         ListHeaderComponent={
-          <AppButton
-            variant="secondary"
-            icon="albums-outline"
-            title="Utwórz z szablonu"
-            style={styles.templateButton}
-            onPress={() => setTemplatesOpen(true)}
-          />
+          <>
+            <AppButton
+              variant="secondary"
+              icon="albums-outline"
+              title="Utwórz z szablonu"
+              style={styles.templateButton}
+              onPress={() => setTemplatesOpen(true)}
+            />
+            <CivilDefenseGuide compact />
+          </>
         }
         ListEmptyComponent={
           <EmptyState
@@ -316,7 +320,7 @@ const useStyles = makeStyles((colors) =>
       marginTop: 4,
       fontWeight: "600",
     },
-    templateButton: { flex: 0, marginBottom: spacing.md },
+    templateButton: { flex: 0, marginBottom: spacing.sm },
     menu: { gap: spacing.sm },
     menuButton: { flex: 0 },
   }),

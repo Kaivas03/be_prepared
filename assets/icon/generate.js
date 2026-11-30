@@ -16,21 +16,24 @@ const ASSETS = path.join(__dirname, "..");
 // Glif na siatce 1024×1024. Białe = kształt, czarne = wycięcia (prawdziwa przezroczystość).
 const glyphMask = `
   <g fill="#fff">
-    <rect x="332" y="300" width="360" height="460" rx="96"/>
-    <rect x="272" y="540" width="46" height="170" rx="23"/>
-    <rect x="706" y="540" width="46" height="170" rx="23"/>
-    <path d="M452 318 V282 A60 60 0 0 1 572 282 V318" fill="none" stroke="#fff" stroke-width="40" stroke-linecap="round"/>
+    <path d="M336 690 V430 C336 322 414 258 512 258 C610 258 688 322 688 430 V690 Q688 770 608 770 H416 Q336 770 336 690 Z"/>
+    <rect x="270" y="520" width="52" height="200" rx="26"/>
+    <rect x="702" y="520" width="52" height="200" rx="26"/>
   </g>
-  <g fill="#000">
-    <path d="M332 436 Q512 500 692 436" fill="none" stroke="#000" stroke-width="28"/>
-    <rect x="402" y="560" width="220" height="150" rx="32" fill="none" stroke="#000" stroke-width="28"/>
-    <rect x="498" y="592" width="28" height="86" rx="4"/>
-    <rect x="469" y="621" width="86" height="28" rx="4"/>
+  <g fill="none" stroke="#000" stroke-width="28" stroke-linecap="round">
+    <path d="M322 452 C400 488 452 500 512 500 C572 500 624 488 702 452"/>
+    <rect x="484" y="456" width="56" height="104" rx="16" fill="#fff" stroke-width="24"/>
+    <rect x="400" y="600" width="224" height="124" rx="34"/>
+    <path d="M400 648 H624"/>
+    <g fill="#000" stroke="none">
+      <rect x="492" y="296" width="40" height="108" rx="8"/>
+      <rect x="458" y="330" width="108" height="40" rx="8"/>
+    </g>
   </g>`;
 
-// Glif ma środek w (512, 481) – przesuwamy do środka płótna i skalujemy.
+// Glif ma środek w (512, 514) – przesuwamy do środka płótna i skalujemy.
 function svg({ fg, bg, scale = 1 }) {
-  const t = `translate(512 512) scale(${scale}) translate(-512 -481)`;
+  const t = `translate(512 512) scale(${scale}) translate(-512 -514)`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs><mask id="g" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
     <rect width="1024" height="1024" fill="#000"/>
@@ -60,6 +63,8 @@ render("adaptive-icon.png", { fg: LIGHT, scale: 0.8 });
 // Splash: glif na przezroczystym tle, kolor tła ustawia app.json
 render("splash-icon.png", { fg: DARK });
 render("splash-icon-dark.png", { fg: LIGHT });
+// Android: ikona powiadomień – biały glif na przezroczystym tle (system używa tylko kanału alfa)
+render("notification-icon.png", { fg: LIGHT, scale: 1.65 }, 96);
 render("favicon.png", { fg: LIGHT, bg: DARK, scale: 1.25 }, 48);
 
 console.log("OK");
