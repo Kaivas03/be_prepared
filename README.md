@@ -118,10 +118,6 @@ Dates are stored as `YYYY-MM-DD` (expiration) and `YYYY-MM-DDTHH:mm` (reminder).
 - The column `ammount` (sic) is part of the schema – do not rename it.
 - Show location names from `placementMap`, not the raw keys.
 
-## Roadmap
-
-The improvement plan (expiry reminders with lead time, planned use-by date, periodic expiry digest, backlog ideas) is in [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md).
-
 ## License
 
 [MIT](LICENSE)
@@ -241,10 +237,6 @@ Daty zapisujemy jako `YYYY-MM-DD` (ważność) i `YYYY-MM-DDTHH:mm` (przypomnien
 - Zmiany schematu tylko jako **nowa migracja** w `initializeDatabase`; istniejących migracji nie modyfikujemy.
 - Kolumna `ammount` (literówka) jest częścią schematu – nie zmieniamy jej nazwy.
 - W UI pokazujemy nazwy lokalizacji z `placementMap`, a nie klucze.
-
-## Plan rozwoju
-
-Plan ulepszeń (przypomnienia o ważności z wyprzedzeniem, planowana data zużycia, okresowe podsumowanie terminów, backlog pomysłów) znajduje się w [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md).
 
 ## Licencja
 
