@@ -97,6 +97,7 @@ export const checklistTemplates: ChecklistTemplate[] = [
       { name: "Kompas", fixed: 1 },
       { name: "Notes i ołówek", fixed: 1 },
       { name: "Gotówka w małych nominałach", fixed: 1 },
+      { name: "Cenna biżuteria (jako środek płatniczy)", fixed: 1 },
     ],
   },
   {
@@ -220,6 +221,7 @@ export const checklistTemplates: ChecklistTemplate[] = [
       { name: "Gotówka w małych nominałach", fixed: 1 },
       { name: "Kanister z paliwem", size: 10, unit: "l", fixed: 1 },
       { name: "Gry planszowe lub karty", fixed: 1 },
+      { name: "Broń (np. wiatrówka lub pistolet gazowy)", fixed: 1 },
     ],
   },
   {

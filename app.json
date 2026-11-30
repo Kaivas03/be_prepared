@@ -2,7 +2,7 @@
   "expo": {
     "name": "be_prepared",
     "slug": "be_prepared",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
