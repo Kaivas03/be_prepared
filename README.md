@@ -8,7 +8,7 @@
 
 A mobile app for organizing your household supplies for a crisis: food and water stock, first-aid kit, evacuation backpack and preparedness checklists. Everything is stored **locally on the device** (SQLite) – no account and no internet connection required. The user interface is in Polish.
 
-> **Project status:** work in progress. All views (Dashboard, Inventory, Checklists, Products) work; next steps are in the [Roadmap](#roadmap).
+> **Project status:** work in progress. All views (Dashboard, Inventory, Checklists, Shopping, Products) work; further improvements are planned.
 
 ## Features
 
@@ -16,13 +16,18 @@ A mobile app for organizing your household supplies for a crisis: food and water
 - **Inventory (Zapasy)** – physical items you actually own, each linked to a product, with:
   - quantity,
   - location: **Warehouse** (`WAREHOUSE`, "Zapasy"), **First-aid kit** (`MEDKIT`, "Apteczka") or **Evacuation backpack** (`BACKPACK`, "Plecak Ewakuacyjny"),
-  - expiration date,
-  - optional custom reminder (date/time + text) and a comment.
-- **Checklists** – named lists of target items (product + quantity) describing what you *should* have, e.g. a 72-hour backpack. Each list has a location; progress counts only **non-expired** stock from that location. Lists can be duplicated, and a missing item can be added to inventory in one tap.
+  - expiration date (optional – items without one are shown as "Bez terminu ważności"),
+  - optional planned use date with a reminder (time + custom text) and a comment.
+
+  Items of the same product are grouped into batches; **"Use 1"** takes from the batch that expires first (FIFO), and used-up items can go to the shopping list. Inventory can be searched by product name.
+- **Checklists** – named lists of target items (product + quantity) describing what you *should* have, e.g. a 72-hour backpack. Each list has a location; progress counts only **non-expired** stock from that location. Lists can be created from **templates** based on the Civil Defense guide (quantities scaled to the number of people) or duplicated, and a missing item can be added to inventory in one tap.
+- **Shopping (Zakupy)** – a shopping list made of checklist shortages (calculated live) and used-up items to buy again; items can be checked off, shared as text, or added straight to inventory.
 - **Notifications** – local notifications scheduled automatically:
-  - an expiry warning the day before expiration at 9:00,
-  - a custom reminder with your own text at the chosen time.
+  - an expiry warning 1, 7 or 30 days before expiration at 9:00 (chosen per item),
+  - a reminder on the planned use date, with your own text,
+  - a periodic digest of expired and soon-to-expire items (weekly, every 2 weeks, monthly or off).
 - **Dashboard (Pulpit)** – status card (expired / expiring within 30 days), the nearest expiration dates, item counts per location and checklist readiness.
+- **Onboarding** – a short introduction to the app, available any time from the header.
 - **Light / dark theme** – follows the system or a manual choice.
 
 ### Terminology
@@ -81,35 +86,36 @@ npx expo start
 ```
 app/                      Routing only – route files re-export screens
   _layout.tsx             SQLiteProvider + Stack ("products" opens as a modal)
-  (tabs)/_layout.tsx      Tabs: Dashboard, Inventory, Checklists
+  (tabs)/_layout.tsx      Tabs: Dashboard, Inventory, Checklists, Shopping
   checklist/[id].tsx      Checklist details
 src/
   components/
-    dashboard/ inventory/ checklists/ products/   Screens and modals per view
+    dashboard/ inventory/ checklists/ shopping/ products/   Screens and modals per view
     reusable/             Shared components (AppModal, AppButton, FormField, ProductSelect, …)
   db/
     database.ts           Schema + migrations
     dbTypes.ts            UI types (X) and database types (DB_X), placementMap
     dbUtils.ts            DB ↔ UI mapping
-    *Service.ts           SQL queries (product, resource, checklist)
+    *Service.ts           SQL queries (product, resource, checklist, shopping)
   services/
-    notificationService.ts  Notification scheduling (ids: exp_<id>, rem_<id>)
+    notificationService.ts  Notification scheduling (ids: exp_<id>, rem_<id>, digest_<n>)
   constants/theme.ts      Colour palettes (light/dark), makeStyles, useTheme
   constants/utils.ts      Date formatting, number validation, shared helpers
+  constants/checklistTemplates.ts  Checklist templates
   hooks/common.ts         useTimeout, useDebounce
-docs/IMPROVEMENTS.md      Improvement plan per view
 ```
 
 ## Data model
 
-SQLite database `prepper.db`, migrations tracked with `PRAGMA user_version` (currently **v3**).
+SQLite database `prepper.db`, migrations tracked with `PRAGMA user_version` (currently **v5**).
 
 - `products` – `id`, `name` (unique), `size`, `unit`
-- `resources` – `id`, `id_product` → products, `placement`, `ammount`, `expiration`, `remind`, `remind_text`, `comment`
+- `resources` – `id`, `id_product` → products, `placement`, `ammount`, `expiration`, `exp_remind_days`, `use_by`, `remind`, `remind_text`, `comment`
 - `checklists` – `id`, `name`, `description`, `placement`
 - `checklist_items` – `id`, `id_checklist` → checklists, `id_product` → products, `placement`, `ammount`
+- `shopping_items` – `id`, `id_product` → products, `placement`, `ammount`, `created_at` (used-up items only; checklist shortages are calculated)
 
-Dates are stored as `YYYY-MM-DD` (expiration) and `YYYY-MM-DDTHH:mm` (reminder).
+Dates are stored as `YYYY-MM-DD` (expiration, planned use) and `YYYY-MM-DDTHH:mm` (reminder). An item without an expiration date uses the placeholder `9999-12-31` (`NO_EXPIRATION`). Settings (theme, digest frequency) are kept in `expo-sqlite/kv-store`.
 
 ## Conventions
 
@@ -118,9 +124,15 @@ Dates are stored as `YYYY-MM-DD` (expiration) and `YYYY-MM-DDTHH:mm` (reminder).
 - The column `ammount` (sic) is part of the schema – do not rename it.
 - Show location names from `placementMap`, not the raw keys.
 
+## Sources
+
+The checklist templates (items and quantities per person) are based on the guide **"Przygotuj się na kryzys! Twoja samodzielność to twoje bezpieczeństwo"** by [Civil Defense](https://civildefense.pl/) ([PDF](https://civildefense.pl/wp-content/uploads/2025/04/PORADNIK_CIVIL_DEFENSE-PLIK.pdf)). The app credits the guide and links to it in the template picker and on the checklist list. The guide is not included in this repository. This project is not affiliated with or endorsed by Civil Defense.
+
 ## License
 
-[MIT](LICENSE)
+[PolyForm Strict 1.0.0](LICENSE) – source-available, **noncommercial use only**. Redistribution, modification and derivative works are not permitted. Copyright (c) 2026 Michał Sawiak (Kaivas03).
+
+The license covers this project's code. The Civil Defense guide remains the property of its authors and is not covered by it.
 
 ---
 
@@ -128,7 +140,7 @@ Dates are stored as `YYYY-MM-DD` (expiration) and `YYYY-MM-DDTHH:mm` (reminder).
 
 Mobilna aplikacja do organizowania domowych zapasów na wypadek kryzysu: żywność i woda, apteczka, plecak ewakuacyjny oraz checklisty przygotowania. Wszystkie dane są przechowywane **lokalnie na urządzeniu** (SQLite) – nie wymaga konta ani internetu. Interfejs użytkownika jest w całości po polsku.
 
-> **Status projektu:** w trakcie rozwoju. Wszystkie widoki (Pulpit, Zapasy, Checklisty, Produkty) działają; kolejne kroki – zobacz [Plan rozwoju](#plan-rozwoju).
+> **Status projektu:** w trakcie rozwoju. Wszystkie widoki (Pulpit, Zapasy, Checklisty, Zakupy, Produkty) działają; planowane są kolejne ulepszenia.
 
 ## Funkcje
 
@@ -136,13 +148,18 @@ Mobilna aplikacja do organizowania domowych zapasów na wypadek kryzysu: żywno�
 - **Zapasy** – fizyczne pozycje, które faktycznie posiadasz, powiązane z produktem, wraz z:
   - ilością,
   - lokalizacją: **Zapasy** (`WAREHOUSE`), **Apteczka** (`MEDKIT`) lub **Plecak Ewakuacyjny** (`BACKPACK`),
-  - datą ważności,
-  - opcjonalnym własnym przypomnieniem (data/godzina + treść) i komentarzem.
-- **Checklisty** – nazwane listy docelowych pozycji (produkt + ilość), opisujące co *powinieneś* mieć, np. plecak na 72 godziny. Każda lista ma lokalizację; postęp liczony jest tylko z **ważnych** zapasów z tej lokalizacji. Listę można zduplikować, a brakującą pozycję dodać do zapasów jednym dotknięciem.
+  - datą ważności (opcjonalną – zapas bez terminu pokazywany jest jako „Bez terminu ważności”),
+  - opcjonalną planowaną datą zużycia z przypomnieniem (godzina + własna treść) i komentarzem.
+
+  Zapasy tego samego produktu grupowane są w partie; **„Zużyj 1”** zdejmuje z partii o najbliższym terminie (FIFO), a zużyte zapasy można dodać do listy zakupów. Zapasy można wyszukiwać po nazwie produktu.
+- **Checklisty** – nazwane listy docelowych pozycji (produkt + ilość), opisujące co *powinieneś* mieć, np. plecak na 72 godziny. Każda lista ma lokalizację; postęp liczony jest tylko z **ważnych** zapasów z tej lokalizacji. Listę można utworzyć z **szablonu** opartego na poradniku Civil Defense (ilości przeliczane na liczbę osób) albo zduplikować, a brakującą pozycję dodać do zapasów jednym dotknięciem.
+- **Zakupy** – lista zakupów złożona z braków z checklist (wyliczanych na bieżąco) i zużytych zapasów do odkupienia; pozycje można odhaczać, udostępnić jako tekst albo od razu dodać do zapasów.
 - **Powiadomienia** – lokalne powiadomienia planowane automatycznie:
-  - ostrzeżenie o końcu ważności dzień wcześniej o 9:00,
-  - własne przypomnienie z dowolnym tekstem o wybranej porze.
+  - ostrzeżenie o końcu ważności 1, 7 lub 30 dni przed terminem o 9:00 (do wyboru dla każdego zapasu),
+  - przypomnienie w dniu planowanego zużycia, z własną treścią,
+  - okresowe podsumowanie zapasów po terminie i tracących ważność (co tydzień, co 2 tygodnie, co miesiąc albo wyłączone).
 - **Pulpit** – karta statusu (po terminie / traci ważność w ciągu 30 dni), najbliższe terminy, liczniki zapasów w lokalizacjach i gotowość checklist.
+- **Wprowadzenie** – krótki przewodnik po aplikacji, dostępny w każdej chwili z nagłówka.
 - **Motyw jasny / ciemny** – wg ustawień systemu albo wyboru użytkownika.
 
 ### Terminologia
@@ -201,35 +218,36 @@ npx expo start
 ```
 app/                      Wyłącznie routing – pliki tras re-eksportują ekrany
   _layout.tsx             SQLiteProvider + Stack („products” jako modal)
-  (tabs)/_layout.tsx      Zakładki: Pulpit, Zapasy, Checklisty
+  (tabs)/_layout.tsx      Zakładki: Pulpit, Zapasy, Checklisty, Zakupy
   checklist/[id].tsx      Szczegóły checklisty
 src/
   components/
-    dashboard/ inventory/ checklists/ products/   Ekrany i modale danego widoku
+    dashboard/ inventory/ checklists/ shopping/ products/   Ekrany i modale danego widoku
     reusable/             Komponenty współdzielone (AppModal, AppButton, FormField, ProductSelect, …)
   db/
     database.ts           Schemat + migracje
     dbTypes.ts            Typy UI (X) i bazodanowe (DB_X), placementMap
     dbUtils.ts            Mapowanie DB ↔ UI
-    *Service.ts           Zapytania SQL (product, resource, checklist)
+    *Service.ts           Zapytania SQL (product, resource, checklist, shopping)
   services/
-    notificationService.ts  Planowanie powiadomień (id: exp_<id>, rem_<id>)
+    notificationService.ts  Planowanie powiadomień (id: exp_<id>, rem_<id>, digest_<n>)
   constants/theme.ts      Palety kolorów (jasna/ciemna), makeStyles, useTheme
   constants/utils.ts      Formatowanie dat, walidacja liczb, wspólne helpery
+  constants/checklistTemplates.ts  Szablony checklist
   hooks/common.ts         useTimeout, useDebounce
-docs/IMPROVEMENTS.md      Plan ulepszeń poszczególnych widoków
 ```
 
 ## Model danych
 
-Baza SQLite `prepper.db`, migracje śledzone przez `PRAGMA user_version` (obecnie **v3**).
+Baza SQLite `prepper.db`, migracje śledzone przez `PRAGMA user_version` (obecnie **v5**).
 
 - `products` – `id`, `name` (unikalna), `size`, `unit`
-- `resources` – `id`, `id_product` → products, `placement`, `ammount`, `expiration`, `remind`, `remind_text`, `comment`
+- `resources` – `id`, `id_product` → products, `placement`, `ammount`, `expiration`, `exp_remind_days`, `use_by`, `remind`, `remind_text`, `comment`
 - `checklists` – `id`, `name`, `description`, `placement`
 - `checklist_items` – `id`, `id_checklist` → checklists, `id_product` → products, `placement`, `ammount`
+- `shopping_items` – `id`, `id_product` → products, `placement`, `ammount`, `created_at` (tylko zużyte zapasy; braki z checklist są wyliczane)
 
-Daty zapisujemy jako `YYYY-MM-DD` (ważność) i `YYYY-MM-DDTHH:mm` (przypomnienie).
+Daty zapisujemy jako `YYYY-MM-DD` (ważność, planowane zużycie) i `YYYY-MM-DDTHH:mm` (przypomnienie). Zapas bez terminu ważności ma umowną datę `9999-12-31` (`NO_EXPIRATION`). Ustawienia (motyw, częstotliwość podsumowania) są w `expo-sqlite/kv-store`.
 
 ## Konwencje
 
@@ -238,6 +256,12 @@ Daty zapisujemy jako `YYYY-MM-DD` (ważność) i `YYYY-MM-DDTHH:mm` (przypomnien
 - Kolumna `ammount` (literówka) jest częścią schematu – nie zmieniamy jej nazwy.
 - W UI pokazujemy nazwy lokalizacji z `placementMap`, a nie klucze.
 
+## Źródła
+
+Szablony checklist (pozycje i ilości na osobę) powstały na podstawie poradnika **„Przygotuj się na kryzys! Twoja samodzielność to twoje bezpieczeństwo”** przygotowanego przez [Civil Defense](https://civildefense.pl/) ([PDF](https://civildefense.pl/wp-content/uploads/2025/04/PORADNIK_CIVIL_DEFENSE-PLIK.pdf)). Aplikacja podaje źródło i linkuje do poradnika w oknie wyboru szablonu oraz na liście checklist. Poradnik nie jest częścią repozytorium. Projekt nie jest powiązany z Civil Defense ani przez nią wspierany.
+
 ## Licencja
 
-[MIT](LICENSE)
+[PolyForm Strict 1.0.0](LICENSE) – kod udostępniony do wglądu, **wyłącznie do użytku niekomercyjnego**. Rozpowszechnianie, modyfikowanie i tworzenie utworów zależnych są niedozwolone. Copyright (c) 2026 Michał Sawiak (Kaivas03).
+
+Licencja obejmuje kod projektu. Poradnik Civil Defense pozostaje własnością jego autorów i nie jest nią objęty.
