@@ -130,7 +130,7 @@ The checklist templates (items and quantities per person) are based on the guide
 
 ## License
 
-[PolyForm Strict 1.0.0](LICENSE) – source-available, **noncommercial use only**. Redistribution, modification and derivative works are not permitted. Copyright (c) 2026 Michał Sawiak (Kaivas03).
+[PolyForm Strict 1.0.0](LICENSE.md) – source-available, **noncommercial use only**. Redistribution, modification and derivative works are not permitted. Copyright (c) 2026 Michał Sawiak (Kaivas03).
 
 The license covers this project's code. The Civil Defense guide remains the property of its authors and is not covered by it.
 
@@ -262,6 +262,6 @@ Szablony checklist (pozycje i ilości na osobę) powstały na podstawie poradnik
 
 ## Licencja
 
-[PolyForm Strict 1.0.0](LICENSE) – kod udostępniony do wglądu, **wyłącznie do użytku niekomercyjnego**. Rozpowszechnianie, modyfikowanie i tworzenie utworów zależnych są niedozwolone. Copyright (c) 2026 Michał Sawiak (Kaivas03).
+[PolyForm Strict 1.0.0](LICENSE.md) – kod udostępniony do wglądu, **wyłącznie do użytku niekomercyjnego**. Rozpowszechnianie, modyfikowanie i tworzenie utworów zależnych są niedozwolone. Copyright (c) 2026 Michał Sawiak (Kaivas03).
 
 Licencja obejmuje kod projektu. Poradnik Civil Defense pozostaje własnością jego autorów i nie jest nią objęty.
