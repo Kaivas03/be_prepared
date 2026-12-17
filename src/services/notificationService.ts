@@ -41,6 +41,22 @@ export const hasNotificationPermission = async () => {
   return status === "granted";
 };
 
+/**
+ * Status uprawnień: `granted`, `undetermined` (można zapytać) albo `blocked`
+ * (odmowa bez możliwości ponownego pytania – tylko ustawienia telefonu).
+ */
+export type NotificationPermissionStatus =
+  | "granted"
+  | "undetermined"
+  | "blocked";
+
+export const getNotificationPermissionStatus =
+  async (): Promise<NotificationPermissionStatus> => {
+    const { status, canAskAgain } = await Notifications.getPermissionsAsync();
+    if (status === "granted") return "granted";
+    return canAskAgain ? "undetermined" : "blocked";
+  };
+
 // Prosi o uprawnienia (jeśli trzeba) i informuje użytkownika o odmowie.
 // Wywoływać dopiero w reakcji na akcję użytkownika, nie przy starcie aplikacji.
 export const requestNotificationPermissions = async (showAlert = true) => {
@@ -247,13 +263,32 @@ const MAX_SCHEDULED = 60;
 const signature = (n: PlannedNotification) =>
   `${n.date.getTime()}|${n.title}|${n.body}`;
 
+const isOwn = (identifier: string) =>
+  OWN_PREFIXES.some((p) => identifier.startsWith(p));
+
+/** Liczba zaplanowanych powiadomień aplikacji (`exp_`, `rem_`, `digest_`). */
+export const countScheduledNotifications = async () =>
+  (await Notifications.getAllScheduledNotificationsAsync()).filter((r) =>
+    isOwn(r.identifier),
+  ).length;
+
 /**
  * Doprowadza zaplanowane powiadomienia do stanu wynikającego z zapasów:
  * podsumowania (≤ 8) + indywidualne `exp_` / `rem_` dla najbliższych terminów.
  * Anuluje tylko zmienione i zbędne, planuje tylko brakujące. Bez uprawnień
  * nic nie robi (i o nie nie prosi).
+ *
+ * `force` – planuje wszystko od nowa, bez porównywania z listą zaplanowanych.
+ * Na Androidzie `getAllScheduledNotificationsAsync` zwraca zapisaną listę
+ * expo-notifications, a nie faktyczne alarmy systemu: alarm skasowany przez
+ * system (wymuszone zatrzymanie, oszczędzanie baterii producenta) nadal jest
+ * na liście, więc zwykła synchronizacja uznałaby go za aktualny i nigdy nie
+ * ustawiła ponownie.
  */
-export const syncScheduledNotifications = async (resources: Resource[]) => {
+export const syncScheduledNotifications = async (
+  resources: Resource[],
+  force = false,
+) => {
   if (!(await hasNotificationPermission())) return;
 
   const now = new Date();
@@ -275,9 +310,9 @@ export const syncScheduledNotifications = async (resources: Resource[]) => {
   const upToDate = new Set<string>();
   for (const req of scheduled) {
     const id = req.identifier;
-    if (!OWN_PREFIXES.some((p) => id.startsWith(p))) continue;
+    if (!isOwn(id)) continue;
     const want = desired.get(id);
-    if (want && req.content.data?.sig === signature(want)) {
+    if (!force && want && req.content.data?.sig === signature(want)) {
       upToDate.add(id);
     } else {
       await Notifications.cancelScheduledNotificationAsync(id);

@@ -3,6 +3,9 @@ import { Tabs, useRouter } from "expo-router";
 import { useState } from "react";
 import { TouchableOpacity, View } from "react-native";
 import DigestSettingsModal from "../../src/components/reusable/DigestSettingsModal";
+import OnboardingModal, {
+  getOnboardingSeen,
+} from "../../src/components/reusable/OnboardingModal";
 import ThemeModal from "../../src/components/reusable/ThemeModal";
 import { useTheme } from "../../src/constants/theme";
 
@@ -11,6 +14,10 @@ export default function TabsLayout() {
   const { colors } = useTheme();
   const [themeOpen, setThemeOpen] = useState(false);
   const [digestOpen, setDigestOpen] = useState(false);
+  // Samouczek przy pierwszym uruchomieniu; później z ikony pomocy
+  const [onboardingOpen, setOnboardingOpen] = useState(
+    () => !getOnboardingSeen(),
+  );
 
   return (
     <>
@@ -25,23 +32,34 @@ export default function TabsLayout() {
             backgroundColor: colors.surface, // Możesz tu ustawić kolor tła nagłówka
           },
           headerLeft: () => (
-            <TouchableOpacity
-              onPress={() => router.push("/products")}
-              style={{ marginLeft: 25 }}
-              accessibilityLabel="Produkty"
-            >
-              <Ionicons
-                name="pricetags-outline"
-                size={24}
-                color={colors.primary}
-              />
-            </TouchableOpacity>
+            <View style={{ flexDirection: "row", marginLeft: 25, gap: 20 }}>
+              <TouchableOpacity
+                onPress={() => router.push("/products")}
+                accessibilityLabel="Produkty"
+              >
+                <Ionicons
+                  name="pricetags-outline"
+                  size={24}
+                  color={colors.primary}
+                />
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setOnboardingOpen(true)}
+                accessibilityLabel="Jak korzystać z aplikacji"
+              >
+                <Ionicons
+                  name="help-circle-outline"
+                  size={24}
+                  color={colors.primary}
+                />
+              </TouchableOpacity>
+            </View>
           ),
           headerRight: () => (
             <View style={{ flexDirection: "row", marginRight: 25, gap: 20 }}>
               <TouchableOpacity
                 onPress={() => setDigestOpen(true)}
-                accessibilityLabel="Podsumowanie"
+                accessibilityLabel="Powiadomienia"
               >
                 <Ionicons
                   name="notifications-outline"
@@ -104,6 +122,10 @@ export default function TabsLayout() {
       <DigestSettingsModal
         visible={digestOpen}
         onClose={() => setDigestOpen(false)}
+      />
+      <OnboardingModal
+        visible={onboardingOpen}
+        onClose={() => setOnboardingOpen(false)}
       />
     </>
   );

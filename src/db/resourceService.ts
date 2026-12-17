@@ -57,22 +57,31 @@ export const fetchAllResources = async (
 };
 
 // Synchronizacje wykonujemy po kolei; prośby zgłoszone, zanim oczekująca
-// synchronizacja wystartuje, dołączają do niej (i tak odczyta aktualne dane).
+// synchronizacja wystartuje, dołączają do niej (i tak odczyta aktualne dane;
+// prośba z `force` wymusza pełne przeplanowanie całej oczekującej).
 let syncChain: Promise<void> = Promise.resolve();
-let syncQueued = false;
+let queued: { force: boolean } | null = null;
 
 /**
  * Przeplanowuje powiadomienia (`exp_`, `rem_`, `digest_`) wg aktualnych
  * zapasów. Wywoływać po każdej zmianie zapasów, przy starcie aplikacji i po
- * zmianie częstotliwości podsumowań. Nie rzuca wyjątków.
+ * zmianie częstotliwości podsumowań. `force` – wszystko od nowa (patrz
+ * `syncScheduledNotifications`). Nie rzuca wyjątków.
  */
-export const refreshNotifications = (db: SQLiteDatabase): Promise<void> => {
-  if (syncQueued) return syncChain;
-  syncQueued = true;
+export const refreshNotifications = (
+  db: SQLiteDatabase,
+  force = false,
+): Promise<void> => {
+  if (queued) {
+    queued.force ||= force;
+    return syncChain;
+  }
+  const job = { force };
+  queued = job;
   syncChain = syncChain.then(async () => {
-    syncQueued = false;
+    queued = null;
     try {
-      await syncScheduledNotifications(await fetchAllResources(db));
+      await syncScheduledNotifications(await fetchAllResources(db), job.force);
     } catch (e) {
       console.error("Nie udało się zaplanować powiadomień:", e);
     }

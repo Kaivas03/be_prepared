@@ -10,6 +10,7 @@ import { SQLiteDatabase, SQLiteProvider } from "expo-sqlite";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { useEffect, useMemo } from "react";
+import { Platform } from "react-native";
 import { initThemeMode, useTheme } from "../src/constants/theme";
 import { initializeDatabase } from "../src/db/database";
 import { refreshNotifications } from "../src/db/resourceService";
@@ -21,8 +22,9 @@ initThemeMode();
 async function onDatabaseInit(db: SQLiteDatabase) {
   await initializeDatabase(db);
   // Odnawia serię podsumowań i przeplanowuje powiadomienia (limit iOS) –
-  // w tle, bez wstrzymywania startu
-  refreshNotifications(db);
+  // w tle, bez wstrzymywania startu. Na Androidzie zawsze od nowa: system mógł
+  // skasować alarmy, a lista zaplanowanych tego nie pokazuje.
+  refreshNotifications(db, Platform.OS === "android");
 }
 
 /** Tap w powiadomienie z podsumowaniem → Pulpit (także przy zimnym starcie). */
